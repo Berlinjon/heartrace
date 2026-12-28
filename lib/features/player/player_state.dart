@@ -1,4 +1,5 @@
 import '../../core/audio/audio_models.dart';
+import '../../core/subtitle/subtitle_sync.dart';
 
 /// 播放器 UI 与业务层共享的不可变状态。
 class PlayerState {
@@ -9,6 +10,7 @@ class PlayerState {
     this.position = Duration.zero,
     this.duration = Duration.zero,
     this.speed = kDefaultPlaybackSpeed,
+    this.subtitleMode = SubtitleDisplayMode.bilingual,
     this.loopRange,
     this.errorMessage,
   });
@@ -19,6 +21,9 @@ class PlayerState {
   final Duration position;
   final Duration duration;
   final double speed;
+
+  /// 当前字幕显示模式（双语 / 仅英 / 仅中 / M4 盲听隐藏）。
+  final SubtitleDisplayMode subtitleMode;
 
   /// 当前生效的片段循环区间（为 M4 单句循环 / AB 复读预留）。
   final LoopRange? loopRange;
@@ -42,6 +47,7 @@ class PlayerState {
     Duration? position,
     Duration? duration,
     double? speed,
+    SubtitleDisplayMode? subtitleMode,
     LoopRange? loopRange,
     bool clearLoopRange = false,
     String? errorMessage,
@@ -54,6 +60,7 @@ class PlayerState {
       position: position ?? this.position,
       duration: duration ?? this.duration,
       speed: speed ?? this.speed,
+      subtitleMode: subtitleMode ?? this.subtitleMode,
       loopRange: clearLoopRange ? null : (loopRange ?? this.loopRange),
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );

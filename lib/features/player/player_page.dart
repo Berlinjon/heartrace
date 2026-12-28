@@ -4,10 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/audio/audio_models.dart';
+import '../../core/subtitle/subtitle_sync.dart';
 import 'player_providers.dart';
 import 'player_state.dart';
+import 'subtitle_sync_view.dart';
 
-/// 基础播放器页面：支持播放/暂停、进度条拖动、快退/快进 5 秒、0.5–2.0 倍速调节。
+/// 播放器页面：支持播放/暂停、进度条拖动、快退/快进 5 秒、0.5–2.0 倍速，
+/// 以及实时双语字幕同步高亮、自动滚动、点句跳转与显示模式切换。
 class PlayerPage extends ConsumerStatefulWidget {
   const PlayerPage({super.key, this.initialTrack});
 
@@ -46,8 +49,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     final state = ref.watch(playerControllerProvider);
     final ctl = ref.read(playerControllerProvider.notifier);
     final track = state.currentTrack ?? widget.initialTrack;
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
 
     final maxMs = state.duration.inMilliseconds.toDouble();
     final effectiveMs =
@@ -57,98 +58,247 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         );
     final displayPosition = Duration(milliseconds: effectiveMs.round());
 
+    final subtitlesAsync = track == null
+        ? const AsyncValue<List<TimedSubtitle>>.data([])
+        : ref.watch(mediaSubtitlesProvider(track.mediaId));
+
     return Scaffold(
-      appBar: AppBar(title: const Text('播放器'), centerTitle: true),
+      appBar: AppBar(
+        title: Text(
+          track?.title ?? '播放器',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        centerTitle: true,
+      ),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-          child: Column(
-            children: [
-              Expanded(
-                child: Center(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 132,
-                          height: 132,
-                          decoration: BoxDecoration(
-                            color: colors.primaryContainer,
-                            borderRadius: BorderRadius.circular(28),
-                          ),
-                          child: Icon(
-                            state.playing ? Icons.graphic_eq : Icons.headphones,
-                            size: 60,
-                            color: colors.onPrimaryContainer,
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                        Text(
-                          track?.title ?? '未选择音频',
-                          style: theme.textTheme.headlineSmall,
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          (track?.cueCount ?? 0) > 0
-                              ? '已关联 ${track!.cueCount} 句字幕'
-                              : '纯音频播放',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                        if (state.errorMessage != null) ...[
-                          const SizedBox(height: 16),
-                          _ErrorBanner(
-                            message: state.errorMessage!,
-                            onRetry: track == null
-                                ? null
-                                : () => ctl.openTrack(track),
-                          ),
-                        ],
-                      ],
+        child: Column(
+          children: [
+            Expanded(
+              child: track == null
+                  ? const Center(child: Text('未选择音频'))
+                  : subtitlesAsync.when(
+                      loading: () =>
+                          const Center(child: CircularProgressIndicator()),
+                      error: (e, _) => Center(child: Text('字幕读取失败：$e')),
+                      data: (cues) {
+                        if (cues.isEmpty) {
+                          return _NoSubtitleView(
+                            title: track.title,
+                            playing: state.playing,
+                          );
+                        }
+                        if (state.subtitleMode.isHidden) {
+                          return _BlindListeningView(
+                            onShowSubtitles: () => unawaited(
+                              ctl.setSubtitleMode(
+                                SubtitleDisplayMode.bilingual,
+                              ),
+                            ),
+                          );
+                        }
+                        return Column(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                              child: _SubtitleModeBar(
+                                mode: state.subtitleMode,
+                                onChanged: (m) =>
+                                    unawaited(ctl.setSubtitleMode(m)),
+                              ),
+                            ),
+                            Expanded(
+                              child: SubtitleSyncView(
+                                cues: cues,
+                                mode: state.subtitleMode,
+                                onCueTap: (cue) =>
+                                    unawaited(ctl.seekToCue(cue)),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
                     ),
-                  ),
+            ),
+            if (state.errorMessage != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: _ErrorBanner(
+                  message: state.errorMessage!,
+                  onRetry: track == null ? null : () => ctl.openTrack(track),
                 ),
               ),
-              _ProgressSection(
-                position: displayPosition,
-                duration: state.duration,
-                sliderValue: maxMs > 0 ? effectiveMs : 0,
-                sliderMax: maxMs > 0 ? maxMs : 1,
-                enabled: maxMs > 0 && !state.isLoading,
-                onChangeStart: (v) => setState(() => _draggingMs = v),
-                onChanged: (v) => setState(() => _draggingMs = v),
-                onChangeEnd: (v) {
-                  setState(() => _draggingMs = null);
-                  unawaited(ctl.seek(Duration(milliseconds: v.round())));
-                },
-              ),
-              const SizedBox(height: 16),
-              _TransportControls(
-                state: state,
-                onRewind: () => unawaited(ctl.skipBackward()),
-                onTogglePlay: () => unawaited(ctl.togglePlayPause()),
-                onForward: () => unawaited(ctl.skipForward()),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+            const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  ActionChip(
-                    avatar: const Icon(Icons.speed, size: 18),
-                    label: Text(formatSpeed(state.speed)),
-                    tooltip: '调节倍速',
-                    onPressed: () => _showSpeedSheet(context),
+                  _ProgressSection(
+                    position: displayPosition,
+                    duration: state.duration,
+                    sliderValue: maxMs > 0 ? effectiveMs : 0,
+                    sliderMax: maxMs > 0 ? maxMs : 1,
+                    enabled: maxMs > 0 && !state.isLoading,
+                    onChangeStart: (v) => setState(() => _draggingMs = v),
+                    onChanged: (v) => setState(() => _draggingMs = v),
+                    onChangeEnd: (v) {
+                      setState(() => _draggingMs = null);
+                      unawaited(ctl.seek(Duration(milliseconds: v.round())));
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  _TransportControls(
+                    state: state,
+                    onRewind: () => unawaited(ctl.skipBackward()),
+                    onTogglePlay: () => unawaited(ctl.togglePlayPause()),
+                    onForward: () => unawaited(ctl.skipForward()),
+                    onSpeedTap: () => _showSpeedSheet(context),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-            ],
-          ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SubtitleModeBar extends StatelessWidget {
+  const _SubtitleModeBar({required this.mode, required this.onChanged});
+
+  final SubtitleDisplayMode mode;
+  final ValueChanged<SubtitleDisplayMode> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final visibleMode = mode.isHidden ? SubtitleDisplayMode.bilingual : mode;
+    return SegmentedButton<SubtitleDisplayMode>(
+      showSelectedIcon: false,
+      style: const ButtonStyle(visualDensity: VisualDensity.compact),
+      segments: const [
+        ButtonSegment(
+          value: SubtitleDisplayMode.bilingual,
+          label: Text('中英双语'),
+        ),
+        ButtonSegment(
+          value: SubtitleDisplayMode.englishOnly,
+          label: Text('仅英文'),
+        ),
+        ButtonSegment(
+          value: SubtitleDisplayMode.chineseOnly,
+          label: Text('仅中文'),
+        ),
+      ],
+      selected: {visibleMode},
+      onSelectionChanged: (selection) => onChanged(selection.first),
+    );
+  }
+}
+
+class _NoSubtitleView extends StatelessWidget {
+  const _NoSubtitleView({required this.title, required this.playing});
+
+  final String title;
+  final bool playing;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 112,
+              height: 112,
+              decoration: BoxDecoration(
+                color: colors.primaryContainer,
+                borderRadius: BorderRadius.circular(24),
+              ),
+              child: Icon(
+                playing ? Icons.graphic_eq : Icons.headphones,
+                size: 52,
+                color: colors.onPrimaryContainer,
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              title,
+              style: theme.textTheme.titleLarge,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 10),
+            Text(
+              '暂无字幕',
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: colors.primary,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '当前音频未导入字幕，可在导入时附加 SRT / VTT / LRC 字幕以开启同步精听。',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BlindListeningView extends StatelessWidget {
+  const _BlindListeningView({required this.onShowSubtitles});
+
+  final VoidCallback onShowSubtitles;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 96,
+              height: 96,
+              decoration: BoxDecoration(
+                color: colors.secondaryContainer,
+                borderRadius: BorderRadius.circular(24),
+              ),
+              child: Icon(
+                Icons.hearing,
+                size: 46,
+                color: colors.onSecondaryContainer,
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text('盲听模式', style: theme.textTheme.titleLarge),
+            const SizedBox(height: 6),
+            Text(
+              '字幕已隐藏，专注听力训练',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 16),
+            FilledButton.tonal(
+              onPressed: onShowSubtitles,
+              child: const Text('显示字幕'),
+            ),
+          ],
         ),
       ),
     );
@@ -250,51 +400,65 @@ class _TransportControls extends StatelessWidget {
     required this.onRewind,
     required this.onTogglePlay,
     required this.onForward,
+    required this.onSpeedTap,
   });
 
   final PlayerState state;
   final VoidCallback onRewind;
   final VoidCallback onTogglePlay;
   final VoidCallback onForward;
+  final VoidCallback onSpeedTap;
 
   @override
   Widget build(BuildContext context) {
     final enabled = state.hasTrack && !state.isLoading;
     return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        IconButton(
-          iconSize: 32,
-          tooltip: '快退 ${kSeekStep.inSeconds} 秒',
-          onPressed: enabled ? onRewind : null,
-          icon: const Icon(Icons.replay_5),
+        ActionChip(
+          label: Text(formatSpeed(state.speed)),
+          tooltip: '调节倍速',
+          onPressed: onSpeedTap,
         ),
-        const SizedBox(width: 24),
-        SizedBox(
-          width: 68,
-          height: 68,
-          child: IconButton.filled(
-            iconSize: 36,
-            tooltip: state.playing ? '暂停' : '播放',
-            onPressed: enabled ? onTogglePlay : null,
-            icon: state.isLoading
-                ? SizedBox.square(
-                    dimension: 26,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      color: Theme.of(context).colorScheme.onPrimary,
-                    ),
-                  )
-                : Icon(state.playing ? Icons.pause : Icons.play_arrow),
-          ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              iconSize: 30,
+              tooltip: '快退 ${kSeekStep.inSeconds} 秒',
+              onPressed: enabled ? onRewind : null,
+              icon: const Icon(Icons.replay_5),
+            ),
+            const SizedBox(width: 12),
+            SizedBox(
+              width: 60,
+              height: 60,
+              child: IconButton.filled(
+                iconSize: 32,
+                tooltip: state.playing ? '暂停' : '播放',
+                onPressed: enabled ? onTogglePlay : null,
+                icon: state.isLoading
+                    ? SizedBox.square(
+                        dimension: 24,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: Theme.of(context).colorScheme.onPrimary,
+                        ),
+                      )
+                    : Icon(state.playing ? Icons.pause : Icons.play_arrow),
+              ),
+            ),
+            const SizedBox(width: 12),
+            IconButton(
+              iconSize: 30,
+              tooltip: '快进 ${kSeekStep.inSeconds} 秒',
+              onPressed: enabled ? onForward : null,
+              icon: const Icon(Icons.forward_5),
+            ),
+          ],
         ),
-        const SizedBox(width: 24),
-        IconButton(
-          iconSize: 32,
-          tooltip: '快进 ${kSeekStep.inSeconds} 秒',
-          onPressed: enabled ? onForward : null,
-          icon: const Icon(Icons.forward_5),
-        ),
+        // 右侧对称留白，保持主播放按钮视觉居中，后续 M4 可放置循环/盲听快捷入口。
+        const SizedBox(width: 64),
       ],
     );
   }

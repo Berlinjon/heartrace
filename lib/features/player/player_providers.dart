@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/audio/audio_engine.dart';
 import '../../core/audio/playback_storage.dart';
+import '../../core/subtitle/subtitle_sync.dart';
+import '../library/library_providers.dart';
 import 'player_controller.dart';
 import 'player_state.dart';
 
@@ -26,3 +28,21 @@ final playerControllerProvider =
 final playbackPositionStreamProvider = StreamProvider<Duration>(
   (ref) => ref.watch(playerControllerProvider.notifier).positionStream,
 );
+
+/// 读取指定音频对应的双语字幕列表（按 idx 升序），供播放页与后续精听功能共用。
+final mediaSubtitlesProvider = FutureProvider.family<List<TimedSubtitle>, int>((
+  ref,
+  mediaId,
+) async {
+  final rows = await ref.watch(databaseProvider).linesFor(mediaId);
+  return [
+    for (final row in rows)
+      TimedSubtitle(
+        idx: row.idx,
+        startMs: row.startMs,
+        endMs: row.endMs,
+        en: row.en,
+        zh: row.zh,
+      ),
+  ];
+});

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/audio/audio_engine.dart';
 import '../../core/audio/audio_models.dart';
 import '../../core/audio/playback_storage.dart';
+import '../../core/subtitle/subtitle_sync.dart';
 import 'player_providers.dart';
 import 'player_state.dart';
 
@@ -171,6 +172,7 @@ class PlayerController extends Notifier<PlayerState> {
     _completedLoopCount = 0;
     final savedPos = await _storage.loadPosition(track.mediaId);
     final savedSpeed = await _storage.loadSpeed();
+    final savedSubtitleMode = await _storage.loadSubtitleMode();
 
     _setState(
       state.copyWith(
@@ -179,6 +181,7 @@ class PlayerController extends Notifier<PlayerState> {
         playing: false,
         position: savedPos,
         speed: savedSpeed,
+        subtitleMode: savedSubtitleMode,
         clearLoopRange: true,
         clearError: true,
       ),
@@ -208,6 +211,7 @@ class PlayerController extends Notifier<PlayerState> {
           position: effectivePos,
           duration: duration ?? state.duration,
           speed: savedSpeed,
+          subtitleMode: savedSubtitleMode,
           clearError: true,
         ),
       );
@@ -264,6 +268,21 @@ class PlayerController extends Notifier<PlayerState> {
     }
   }
 
+  /// 点击任意一句字幕跳转至该句起始时间；若当前处于暂停状态且 [playIfPaused] 为 true，则立即开始播放。
+  Future<void> seekToCue(TimedSubtitle cue, {bool playIfPaused = true}) async {
+    if (!state.hasTrack) return;
+    await seek(cue.start);
+    if (playIfPaused && !state.playing) {
+      await play();
+    }
+  }
+
+  /// 切换字幕显示模式（双语 / 仅英 / 仅中 / M4 盲听隐藏）并持久化。
+  Future<void> setSubtitleMode(SubtitleDisplayMode mode) async {
+    await _storage.saveSubtitleMode(mode);
+    _setState(state.copyWith(subtitleMode: mode));
+  }
+
   Future<void> skipBackward([Duration step = kSeekStep]) =>
       seek(state.position - step);
 
@@ -285,7 +304,9 @@ class PlayerController extends Notifier<PlayerState> {
     }
     _completedLoopCount = 0;
     await _engine.stop();
-    _setState(PlayerState(speed: state.speed));
+    _setState(
+      PlayerState(speed: state.speed, subtitleMode: state.subtitleMode),
+    );
   }
 
   /// 资料库删除音频时调用：清除已存进度，若正是当前曲目则停止播放。
@@ -294,7 +315,9 @@ class PlayerController extends Notifier<PlayerState> {
     if (state.currentTrack?.mediaId == mediaId) {
       _completedLoopCount = 0;
       await _engine.stop();
-      _setState(PlayerState(speed: state.speed));
+      _setState(
+        PlayerState(speed: state.speed, subtitleMode: state.subtitleMode),
+      );
     }
   }
 

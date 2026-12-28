@@ -1,8 +1,9 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../subtitle/subtitle_sync.dart';
 import 'audio_models.dart';
 
-/// 播放状态持久化接口：保存每条音频的上次播放进度与全局倍速偏好。
+/// 播放状态持久化接口：保存每条音频的上次播放进度、全局倍速与字幕显示模式偏好。
 abstract class PlaybackStorage {
   Future<Duration> loadPosition(int mediaId);
 
@@ -13,6 +14,10 @@ abstract class PlaybackStorage {
   Future<double> loadSpeed();
 
   Future<void> saveSpeed(double speed);
+
+  Future<SubtitleDisplayMode> loadSubtitleMode();
+
+  Future<void> saveSubtitleMode(SubtitleDisplayMode mode);
 }
 
 /// 基于 SharedPreferences 的默认持久化实现。
@@ -23,6 +28,7 @@ class SharedPreferencesPlaybackStorage implements PlaybackStorage {
 
   static const _positionPrefix = 'playback_pos_ms_';
   static const _speedKey = 'playback_speed';
+  static const _subtitleModeKey = 'subtitle_display_mode';
 
   @override
   Future<Duration> loadPosition(int mediaId) async {
@@ -52,12 +58,25 @@ class SharedPreferencesPlaybackStorage implements PlaybackStorage {
   Future<void> saveSpeed(double speed) async {
     await _prefs.setDouble(_speedKey, clampPlaybackSpeed(speed));
   }
+
+  @override
+  Future<SubtitleDisplayMode> loadSubtitleMode() async {
+    return SubtitleDisplayMode.fromStorageKey(
+      _prefs.getString(_subtitleModeKey),
+    );
+  }
+
+  @override
+  Future<void> saveSubtitleMode(SubtitleDisplayMode mode) async {
+    await _prefs.setString(_subtitleModeKey, mode.storageKey);
+  }
 }
 
 /// 内存存储实现（供单元测试及降级场景使用）。
 class InMemoryPlaybackStorage implements PlaybackStorage {
   final Map<int, Duration> _positions = {};
   double _speed = kDefaultPlaybackSpeed;
+  SubtitleDisplayMode _subtitleMode = SubtitleDisplayMode.bilingual;
 
   @override
   Future<Duration> loadPosition(int mediaId) async =>
@@ -79,5 +98,13 @@ class InMemoryPlaybackStorage implements PlaybackStorage {
   @override
   Future<void> saveSpeed(double speed) async {
     _speed = clampPlaybackSpeed(speed);
+  }
+
+  @override
+  Future<SubtitleDisplayMode> loadSubtitleMode() async => _subtitleMode;
+
+  @override
+  Future<void> saveSubtitleMode(SubtitleDisplayMode mode) async {
+    _subtitleMode = mode;
   }
 }

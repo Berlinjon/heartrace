@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tingjian/core/audio/audio_models.dart';
 import 'package:tingjian/core/audio/playback_storage.dart';
+import 'package:tingjian/core/subtitle/subtitle_sync.dart';
 import 'package:tingjian/features/player/mini_player_bar.dart';
 import 'package:tingjian/features/player/player_page.dart';
 import 'package:tingjian/features/player/player_providers.dart';
@@ -14,8 +15,25 @@ void main() {
     mediaId: 10,
     title: 'BBC 6 Minute English',
     filePath: '/tmp/bbc.mp3',
-    cueCount: 24,
+    cueCount: 2,
   );
+
+  const sampleCues = [
+    TimedSubtitle(
+      idx: 0,
+      startMs: 0,
+      endMs: 4000,
+      en: 'Hello from BBC.',
+      zh: 'BBC 问候你。',
+    ),
+    TimedSubtitle(
+      idx: 1,
+      startMs: 4000,
+      endMs: 8000,
+      en: 'Today we talk about habits.',
+      zh: '今天我们聊一聊习惯。',
+    ),
+  ];
 
   testWidgets('播放页展示曲目信息，支持播放/暂停、快进快退与倍速切换', (tester) async {
     final engine = FakeAudioEngine(trackDuration: const Duration(seconds: 180));
@@ -27,6 +45,7 @@ void main() {
         overrides: [
           audioEngineProvider.overrideWithValue(engine),
           playbackStorageProvider.overrideWithValue(storage),
+          mediaSubtitlesProvider(10).overrideWith((ref) async => sampleCues),
         ],
         child: const MaterialApp(home: PlayerPage(initialTrack: track)),
       ),
@@ -34,7 +53,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('BBC 6 Minute English'), findsWidgets);
-    expect(find.text('已关联 24 句字幕'), findsOneWidget);
+    expect(find.text('Hello from BBC.'), findsOneWidget);
     expect(find.text('03:00'), findsOneWidget);
     expect(find.text('1.0x'), findsOneWidget);
 
@@ -115,6 +134,7 @@ void main() {
         overrides: [
           audioEngineProvider.overrideWithValue(engine),
           playbackStorageProvider.overrideWithValue(storage),
+          mediaSubtitlesProvider(10).overrideWith((ref) async => const []),
         ],
         child: const MaterialApp(home: PlayerPage(initialTrack: track)),
       ),

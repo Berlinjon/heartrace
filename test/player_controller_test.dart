@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tingjian/core/audio/audio_models.dart';
 import 'package:tingjian/core/audio/playback_storage.dart';
+import 'package:tingjian/core/subtitle/subtitle_sync.dart';
 import 'package:tingjian/features/player/player_providers.dart';
 
 import 'fake_audio_engine.dart';
@@ -193,5 +194,50 @@ void main() {
       PlaybackStatus.idle,
     );
     expect(await storage.loadPosition(1), Duration.zero);
+  });
+
+  test('点句跳转立即定位到该句起始时间；若原本暂停则自动开始播放', () async {
+    const cue = TimedSubtitle(
+      idx: 2,
+      startMs: 14500,
+      endMs: 18000,
+      en: 'Practice makes progress.',
+      zh: '熟能生巧。',
+    );
+    final ctl = container.read(playerControllerProvider.notifier);
+    await ctl.openTrack(track1, autoPlay: false);
+    expect(container.read(playerControllerProvider).playing, isFalse);
+
+    await ctl.seekToCue(cue);
+
+    final state = container.read(playerControllerProvider);
+    expect(state.position, const Duration(milliseconds: 14500));
+    expect(state.playing, isTrue);
+    expect(await storage.loadPosition(1), const Duration(milliseconds: 14500));
+  });
+
+  test('字幕显示模式支持切换、持久化以及打开音频时自动恢复（含 M4 盲听态）', () async {
+    await storage.saveSubtitleMode(SubtitleDisplayMode.englishOnly);
+    final ctl = container.read(playerControllerProvider.notifier);
+
+    await ctl.openTrack(track1, autoPlay: false);
+    expect(
+      container.read(playerControllerProvider).subtitleMode,
+      SubtitleDisplayMode.englishOnly,
+    );
+
+    await ctl.setSubtitleMode(SubtitleDisplayMode.chineseOnly);
+    expect(
+      container.read(playerControllerProvider).subtitleMode,
+      SubtitleDisplayMode.chineseOnly,
+    );
+    expect(await storage.loadSubtitleMode(), SubtitleDisplayMode.chineseOnly);
+
+    await ctl.setSubtitleMode(SubtitleDisplayMode.hidden);
+    expect(
+      container.read(playerControllerProvider).subtitleMode,
+      SubtitleDisplayMode.hidden,
+    );
+    expect(await storage.loadSubtitleMode(), SubtitleDisplayMode.hidden);
   });
 }
