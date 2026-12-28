@@ -12,6 +12,8 @@ class PlayerState {
     this.speed = kDefaultPlaybackSpeed,
     this.subtitleMode = SubtitleDisplayMode.bilingual,
     this.loopRange,
+    this.abStart,
+    this.singleCueMaxRepeats,
     this.errorMessage,
   });
 
@@ -25,14 +27,26 @@ class PlayerState {
   /// 当前字幕显示模式（双语 / 仅英 / 仅中 / M4 盲听隐藏）。
   final SubtitleDisplayMode subtitleMode;
 
-  /// 当前生效的片段循环区间（为 M4 单句循环 / AB 复读预留）。
+  /// 当前生效的片段循环区间（单句循环 / AB 复读）。
   final LoopRange? loopRange;
+
+  /// AB 复读待设 B 点时的临时 A 点位置。
+  final Duration? abStart;
+
+  /// 单句循环次数偏好：`null` 表示无限循环，否则为固定次数（如 3 / 5）。
+  final int? singleCueMaxRepeats;
 
   final String? errorMessage;
 
   bool get hasTrack => currentTrack != null;
 
   bool get isLoading => status == PlaybackStatus.loading;
+
+  bool get isSingleCueLooping => loopRange?.mode == LoopMode.singleCue;
+
+  bool get isAbRepeating => loopRange?.mode == LoopMode.abRepeat;
+
+  bool get hasAbPendingA => abStart != null && !isAbRepeating;
 
   double get progress {
     if (duration.inMilliseconds <= 0) return 0;
@@ -50,6 +64,10 @@ class PlayerState {
     SubtitleDisplayMode? subtitleMode,
     LoopRange? loopRange,
     bool clearLoopRange = false,
+    Duration? abStart,
+    bool clearAbStart = false,
+    int? singleCueMaxRepeats,
+    bool clearSingleCueMaxRepeats = false,
     String? errorMessage,
     bool clearError = false,
   }) {
@@ -62,6 +80,10 @@ class PlayerState {
       speed: speed ?? this.speed,
       subtitleMode: subtitleMode ?? this.subtitleMode,
       loopRange: clearLoopRange ? null : (loopRange ?? this.loopRange),
+      abStart: clearAbStart ? null : (abStart ?? this.abStart),
+      singleCueMaxRepeats: clearSingleCueMaxRepeats
+          ? null
+          : (singleCueMaxRepeats ?? this.singleCueMaxRepeats),
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }

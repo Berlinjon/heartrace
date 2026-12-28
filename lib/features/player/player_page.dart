@@ -9,8 +9,8 @@ import 'player_providers.dart';
 import 'player_state.dart';
 import 'subtitle_sync_view.dart';
 
-/// 播放器页面：支持播放/暂停、进度条拖动、快退/快进 5 秒、0.5–2.0 倍速，
-/// 以及实时双语字幕同步高亮、自动滚动、点句跳转与显示模式切换。
+/// 播放器页面：支持播放/暂停、进度条拖动、0.5–2.0 倍速、双语字幕同步，
+/// 以及核心精听控制（单句循环、上一句/下一句、AB 复读与一键盲听）。
 class PlayerPage extends ConsumerStatefulWidget {
   const PlayerPage({super.key, this.initialTrack});
 
@@ -61,6 +61,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     final subtitlesAsync = track == null
         ? const AsyncValue<List<TimedSubtitle>>.data([])
         : ref.watch(mediaSubtitlesProvider(track.mediaId));
+    final cues = subtitlesAsync.asData?.value ?? const <TimedSubtitle>[];
+    final hasSubtitles = cues.isNotEmpty;
 
     return Scaffold(
       appBar: AppBar(
@@ -81,8 +83,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                       loading: () =>
                           const Center(child: CircularProgressIndicator()),
                       error: (e, _) => Center(child: Text('字幕读取失败：$e')),
-                      data: (cues) {
-                        if (cues.isEmpty) {
+                      data: (loadedCues) {
+                        if (loadedCues.isEmpty) {
                           return _NoSubtitleView(
                             title: track.title,
                             playing: state.playing,
@@ -90,11 +92,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                         }
                         if (state.subtitleMode.isHidden) {
                           return _BlindListeningView(
-                            onShowSubtitles: () => unawaited(
-                              ctl.setSubtitleMode(
-                                SubtitleDisplayMode.bilingual,
-                              ),
-                            ),
+                            onShowSubtitles: () =>
+                                unawaited(ctl.toggleBlindListening()),
                           );
                         }
                         return Column(
@@ -109,10 +108,16 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                             ),
                             Expanded(
                               child: SubtitleSyncView(
-                                cues: cues,
+                                cues: loadedCues,
                                 mode: state.subtitleMode,
-                                onCueTap: (cue) =>
-                                    unawaited(ctl.seekToCue(cue)),
+                                onCueTap: (cue) {
+                                  final idx = loadedCues.indexOf(cue);
+                                  final next =
+                                      idx >= 0 && idx + 1 < loadedCues.length
+                                      ? loadedCues[idx + 1]
+                                      : null;
+                                  unawaited(ctl.seekToCue(cue, nextCue: next));
+                                },
                               ),
                             ),
                           ],
@@ -130,16 +135,27 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
               ),
             const Divider(height: 1),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (state.loopRange != null || state.hasAbPendingA)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: _LoopStatusBanner(
+                        state: state,
+                        onSelectRepeats: ctl.setSingleCueMaxRepeats,
+                        onClear: ctl.clearLoopRange,
+                      ),
+                    ),
                   _ProgressSection(
                     position: displayPosition,
                     duration: state.duration,
                     sliderValue: maxMs > 0 ? effectiveMs : 0,
                     sliderMax: maxMs > 0 ? maxMs : 1,
                     enabled: maxMs > 0 && !state.isLoading,
+                    loopRange: state.loopRange,
+                    abStart: state.abStart,
                     onChangeStart: (v) => setState(() => _draggingMs = v),
                     onChanged: (v) => setState(() => _draggingMs = v),
                     onChangeEnd: (v) {
@@ -147,13 +163,27 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                       unawaited(ctl.seek(Duration(milliseconds: v.round())));
                     },
                   ),
-                  const SizedBox(height: 8),
                   _TransportControls(
                     state: state,
-                    onRewind: () => unawaited(ctl.skipBackward()),
+                    hasSubtitles: hasSubtitles,
+                    onPrevious: hasSubtitles
+                        ? () => unawaited(ctl.previousCue(cues))
+                        : () => unawaited(ctl.skipBackward()),
                     onTogglePlay: () => unawaited(ctl.togglePlayPause()),
-                    onForward: () => unawaited(ctl.skipForward()),
+                    onNext: hasSubtitles
+                        ? () => unawaited(ctl.nextCue(cues))
+                        : () => unawaited(ctl.skipForward()),
                     onSpeedTap: () => _showSpeedSheet(context),
+                  ),
+                  const SizedBox(height: 4),
+                  _IntensiveControlBar(
+                    state: state,
+                    hasSubtitles: hasSubtitles,
+                    onToggleSingleCueLoop: () =>
+                        unawaited(ctl.toggleSingleCueLoop(cues)),
+                    onAbRepeatTap: () => unawaited(ctl.handleAbRepeatTap()),
+                    onToggleBlindListening: () =>
+                        unawaited(ctl.toggleBlindListening()),
                   ),
                 ],
               ),
@@ -193,6 +223,198 @@ class _SubtitleModeBar extends StatelessWidget {
       ],
       selected: {visibleMode},
       onSelectionChanged: (selection) => onChanged(selection.first),
+    );
+  }
+}
+
+class _LoopStatusBanner extends StatelessWidget {
+  const _LoopStatusBanner({
+    required this.state,
+    required this.onSelectRepeats,
+    required this.onClear,
+  });
+
+  final PlayerState state;
+  final ValueChanged<int?> onSelectRepeats;
+  final VoidCallback onClear;
+
+  static const List<int?> _repeatOptions = [null, 3, 5];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final loop = state.loopRange;
+
+    final String label;
+    if (state.isSingleCueLooping && loop != null) {
+      label = '单句循环 ${formatDuration(loop.start)}–${formatDuration(loop.end)}';
+    } else if (state.isAbRepeating && loop != null) {
+      label =
+          'AB 复读 · A ${formatDuration(loop.start)} – B ${formatDuration(loop.end)}';
+    } else if (state.hasAbPendingA) {
+      label = 'AB 复读 · 已设 A ${formatDuration(state.abStart!)}（再点设 B）';
+    } else {
+      return const SizedBox.shrink();
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: colors.secondaryContainer.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            state.isSingleCueLooping ? Icons.repeat_one : Icons.repeat,
+            size: 16,
+            color: colors.onSecondaryContainer,
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              label,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: colors.onSecondaryContainer,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (state.isSingleCueLooping)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final count in _repeatOptions)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: ChoiceChip(
+                      label: Text(count == null ? '无限' : '$count次'),
+                      selected: state.singleCueMaxRepeats == count,
+                      showCheckmark: false,
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      onSelected: (_) => onSelectRepeats(count),
+                    ),
+                  ),
+              ],
+            ),
+          IconButton(
+            icon: const Icon(Icons.close, size: 18),
+            tooltip: state.isSingleCueLooping ? '退出单句循环' : '取消 AB 复读',
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+            padding: EdgeInsets.zero,
+            onPressed: onClear,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _IntensiveControlBar extends StatelessWidget {
+  const _IntensiveControlBar({
+    required this.state,
+    required this.hasSubtitles,
+    required this.onToggleSingleCueLoop,
+    required this.onAbRepeatTap,
+    required this.onToggleBlindListening,
+  });
+
+  final PlayerState state;
+  final bool hasSubtitles;
+  final VoidCallback onToggleSingleCueLoop;
+  final VoidCallback onAbRepeatTap;
+  final VoidCallback onToggleBlindListening;
+
+  String _singleCueLabel() {
+    if (!state.isSingleCueLooping) return '单句循环';
+    final repeats = state.singleCueMaxRepeats;
+    return repeats == null ? '单句 ∞' : '单句 ×$repeats';
+  }
+
+  String _abLabel() {
+    if (state.isAbRepeating) return '取消 AB';
+    if (state.hasAbPendingA) return '设 B 点';
+    return 'AB 复读';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = state.hasTrack && !state.isLoading;
+    final isBlind = state.subtitleMode.isHidden;
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 8,
+      runSpacing: 6,
+      children: [
+        if (hasSubtitles)
+          _IntensiveToggleButton(
+            icon: Icons.repeat_one,
+            label: _singleCueLabel(),
+            selected: state.isSingleCueLooping,
+            onPressed: enabled ? onToggleSingleCueLoop : null,
+          ),
+        _IntensiveToggleButton(
+          icon: Icons.repeat,
+          label: _abLabel(),
+          selected: state.isAbRepeating || state.hasAbPendingA,
+          onPressed: enabled ? onAbRepeatTap : null,
+        ),
+        if (hasSubtitles)
+          _IntensiveToggleButton(
+            icon: isBlind
+                ? Icons.visibility_outlined
+                : Icons.visibility_off_outlined,
+            label: isBlind ? '看字幕' : '盲听',
+            selected: isBlind,
+            onPressed: onToggleBlindListening,
+          ),
+      ],
+    );
+  }
+}
+
+class _IntensiveToggleButton extends StatelessWidget {
+  const _IntensiveToggleButton({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    const style = ButtonStyle(
+      visualDensity: VisualDensity.compact,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      minimumSize: WidgetStatePropertyAll(Size(0, 34)),
+      padding: WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      ),
+    );
+    if (selected) {
+      return FilledButton.tonalIcon(
+        style: style,
+        onPressed: onPressed,
+        icon: Icon(icon, size: 18),
+        label: Text(label),
+      );
+    }
+    return OutlinedButton.icon(
+      style: style,
+      onPressed: onPressed,
+      icon: Icon(icon, size: 18),
+      label: Text(label),
     );
   }
 }
@@ -350,6 +572,8 @@ class _ProgressSection extends StatelessWidget {
     required this.sliderValue,
     required this.sliderMax,
     required this.enabled,
+    required this.loopRange,
+    required this.abStart,
     required this.onChangeStart,
     required this.onChanged,
     required this.onChangeEnd,
@@ -360,25 +584,105 @@ class _ProgressSection extends StatelessWidget {
   final double sliderValue;
   final double sliderMax;
   final bool enabled;
+  final LoopRange? loopRange;
+  final Duration? abStart;
   final ValueChanged<double> onChangeStart;
   final ValueChanged<double> onChanged;
   final ValueChanged<double> onChangeEnd;
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final timeStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
+      color: colors.onSurfaceVariant,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
+    final totalMs = duration.inMilliseconds;
+    final showRangeIndicator =
+        totalMs > 0 && (loopRange != null || abStart != null);
+
     return Column(
       children: [
-        Slider(
-          value: sliderValue.clamp(0.0, sliderMax),
-          max: sliderMax,
-          onChangeStart: enabled ? onChangeStart : null,
-          onChanged: enabled ? onChanged : null,
-          onChangeEnd: enabled ? onChangeEnd : null,
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+            trackHeight: 3,
+          ),
+          child: Slider(
+            value: sliderValue.clamp(0.0, sliderMax),
+            max: sliderMax,
+            onChangeStart: enabled ? onChangeStart : null,
+            onChanged: enabled ? onChanged : null,
+            onChangeEnd: enabled ? onChangeEnd : null,
+          ),
         ),
+        if (showRangeIndicator)
+          Padding(
+            key: const ValueKey('ab_range_indicator'),
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                return SizedBox(
+                  height: 6,
+                  width: width,
+                  child: Stack(
+                    children: [
+                      Container(
+                        decoration: BoxDecoration(
+                          color: colors.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                      if (loopRange != null)
+                        Positioned(
+                          left:
+                              (loopRange!.start.inMilliseconds / totalMs).clamp(
+                                0.0,
+                                1.0,
+                              ) *
+                              width,
+                          width:
+                              (((loopRange!.end.inMilliseconds -
+                                              loopRange!.start.inMilliseconds) /
+                                          totalMs) *
+                                      width)
+                                  .clamp(4.0, width),
+                          top: 0,
+                          bottom: 0,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: colors.primary,
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                          ),
+                        )
+                      else if (abStart != null)
+                        Positioned(
+                          left:
+                              ((abStart!.inMilliseconds / totalMs).clamp(
+                                            0.0,
+                                            1.0,
+                                          ) *
+                                          width -
+                                      3)
+                                  .clamp(0.0, width - 6),
+                          width: 6,
+                          top: 0,
+                          bottom: 0,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: colors.tertiary,
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8),
           child: Row(
@@ -397,16 +701,18 @@ class _ProgressSection extends StatelessWidget {
 class _TransportControls extends StatelessWidget {
   const _TransportControls({
     required this.state,
-    required this.onRewind,
+    required this.hasSubtitles,
+    required this.onPrevious,
     required this.onTogglePlay,
-    required this.onForward,
+    required this.onNext,
     required this.onSpeedTap,
   });
 
   final PlayerState state;
-  final VoidCallback onRewind;
+  final bool hasSubtitles;
+  final VoidCallback onPrevious;
   final VoidCallback onTogglePlay;
-  final VoidCallback onForward;
+  final VoidCallback onNext;
   final VoidCallback onSpeedTap;
 
   @override
@@ -425,16 +731,16 @@ class _TransportControls extends StatelessWidget {
           children: [
             IconButton(
               iconSize: 30,
-              tooltip: '快退 ${kSeekStep.inSeconds} 秒',
-              onPressed: enabled ? onRewind : null,
-              icon: const Icon(Icons.replay_5),
+              tooltip: hasSubtitles ? '上一句' : '快退 ${kSeekStep.inSeconds} 秒',
+              onPressed: enabled ? onPrevious : null,
+              icon: Icon(hasSubtitles ? Icons.skip_previous : Icons.replay_5),
             ),
             const SizedBox(width: 12),
             SizedBox(
-              width: 60,
-              height: 60,
+              width: 52,
+              height: 52,
               child: IconButton.filled(
-                iconSize: 32,
+                iconSize: 28,
                 tooltip: state.playing ? '暂停' : '播放',
                 onPressed: enabled ? onTogglePlay : null,
                 icon: state.isLoading
@@ -451,13 +757,12 @@ class _TransportControls extends StatelessWidget {
             const SizedBox(width: 12),
             IconButton(
               iconSize: 30,
-              tooltip: '快进 ${kSeekStep.inSeconds} 秒',
-              onPressed: enabled ? onForward : null,
-              icon: const Icon(Icons.forward_5),
+              tooltip: hasSubtitles ? '下一句' : '快进 ${kSeekStep.inSeconds} 秒',
+              onPressed: enabled ? onNext : null,
+              icon: Icon(hasSubtitles ? Icons.skip_next : Icons.forward_5),
             ),
           ],
         ),
-        // 右侧对称留白，保持主播放按钮视觉居中，后续 M4 可放置循环/盲听快捷入口。
         const SizedBox(width: 64),
       ],
     );

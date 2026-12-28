@@ -66,10 +66,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('暂停'), findsOneWidget);
 
-    // 快进 5 秒
-    await tester.tap(find.byTooltip('快进 5 秒'));
+    // 有字幕时切换下一句（第 1 句起点 00:04）
+    await tester.tap(find.byTooltip('下一句'));
     await tester.pumpAndSettle();
-    expect(find.text('00:05'), findsOneWidget);
+    expect(find.text('00:04'), findsOneWidget);
 
     // 打开倍速面板并选择 1.5x
     await tester.tap(find.text('1.0x'));

@@ -12,8 +12,8 @@ import 'player_state.dart';
 /// 播放器状态控制器：
 /// - 管理播放/暂停、拖动进度、快进/快退、0.5–2.0 倍速；
 /// - 暴露跨曲目稳定的实时进度流 [positionStream]（供 M3 字幕同步高亮）；
-/// - 自动保存并恢复每条音频的上次播放进度与全局倍速；
-/// - 内置片段循环（单句循环 / AB 复读）调度逻辑（供 M4 直接接入）。
+/// - 自动保存并恢复每条音频的上次播放进度、全局倍速与字幕显示模式；
+/// - 提供核心精听控制：单句循环（无限 / 固定次数）、上一句/下一句、AB 复读三击交互与一键盲听。
 class PlayerController extends Notifier<PlayerState> {
   static const Duration _saveThrottleStep = Duration(seconds: 2);
   static const Duration _nearEndThreshold = Duration(seconds: 1);
@@ -27,6 +27,7 @@ class PlayerController extends Notifier<PlayerState> {
   int? _activeMediaId;
   Duration _latestPosition = Duration.zero;
   PlaybackStatus _latestStatus = PlaybackStatus.idle;
+  SubtitleDisplayMode _lastVisibleSubtitleMode = SubtitleDisplayMode.bilingual;
   int? _lastSavedMediaId;
   int _lastSavedPosMs = -1;
   int _completedLoopCount = 0;
@@ -94,6 +95,11 @@ class PlayerController extends Notifier<PlayerState> {
 
     if (snap.status == PlaybackStatus.completed &&
         previousStatus != PlaybackStatus.completed) {
+      final loop = state.loopRange;
+      if (loop != null) {
+        unawaited(_onLoopBoundaryReached(loop, resumeAfterLoop: true));
+        return;
+      }
       final track = state.currentTrack;
       if (track != null) {
         _lastSavedMediaId = track.mediaId;
@@ -129,7 +135,10 @@ class PlayerController extends Notifier<PlayerState> {
     }
   }
 
-  Future<void> _onLoopBoundaryReached(LoopRange loop) async {
+  Future<void> _onLoopBoundaryReached(
+    LoopRange loop, {
+    bool resumeAfterLoop = false,
+  }) async {
     if (_loopSeeking || _disposed) return;
     _loopSeeking = true;
     try {
@@ -140,6 +149,9 @@ class PlayerController extends Notifier<PlayerState> {
         return;
       }
       await _engine.seek(loop.start);
+      if (resumeAfterLoop && !_disposed) {
+        await _engine.play();
+      }
     } finally {
       _loopSeeking = false;
     }
@@ -151,7 +163,14 @@ class PlayerController extends Notifier<PlayerState> {
     unawaited(_storage.savePosition(mediaId, position));
   }
 
-  /// 打开并加载一条音频，自动恢复上次进度与倍速偏好。
+  Duration _safeCueEnd(TimedSubtitle cue, {TimedSubtitle? nextCue}) {
+    if (cue.endMs > cue.startMs) return cue.end;
+    if (nextCue != null && nextCue.startMs > cue.startMs) return nextCue.start;
+    if (state.duration > cue.start) return state.duration;
+    return cue.start + const Duration(seconds: 3);
+  }
+
+  /// 打开并加载一条音频，自动恢复上次进度、倍速与字幕显示模式偏好。
   Future<void> openTrack(PlaybackTrack track, {bool autoPlay = true}) async {
     final current = state.currentTrack;
     if (current != null &&
@@ -173,6 +192,9 @@ class PlayerController extends Notifier<PlayerState> {
     final savedPos = await _storage.loadPosition(track.mediaId);
     final savedSpeed = await _storage.loadSpeed();
     final savedSubtitleMode = await _storage.loadSubtitleMode();
+    if (!savedSubtitleMode.isHidden) {
+      _lastVisibleSubtitleMode = savedSubtitleMode;
+    }
 
     _setState(
       state.copyWith(
@@ -183,6 +205,7 @@ class PlayerController extends Notifier<PlayerState> {
         speed: savedSpeed,
         subtitleMode: savedSubtitleMode,
         clearLoopRange: true,
+        clearAbStart: true,
         clearError: true,
       ),
     );
@@ -269,18 +292,157 @@ class PlayerController extends Notifier<PlayerState> {
   }
 
   /// 点击任意一句字幕跳转至该句起始时间；若当前处于暂停状态且 [playIfPaused] 为 true，则立即开始播放。
-  Future<void> seekToCue(TimedSubtitle cue, {bool playIfPaused = true}) async {
+  /// 若单句循环处于开启状态，自动把循环区间切换到新句子。
+  Future<void> seekToCue(
+    TimedSubtitle cue, {
+    bool playIfPaused = true,
+    TimedSubtitle? nextCue,
+  }) async {
     if (!state.hasTrack) return;
+    if (state.isSingleCueLooping) {
+      _completedLoopCount = 0;
+      _setState(
+        state.copyWith(
+          loopRange: LoopRange.singleCue(
+            start: cue.start,
+            end: _safeCueEnd(cue, nextCue: nextCue),
+            maxRepeats: state.singleCueMaxRepeats,
+          ),
+          clearAbStart: true,
+        ),
+      );
+    }
     await seek(cue.start);
     if (playIfPaused && !state.playing) {
       await play();
     }
   }
 
-  /// 切换字幕显示模式（双语 / 仅英 / 仅中 / M4 盲听隐藏）并持久化。
+  /// 跳到上一句起始时间（首句不越界）；若开启单句循环则同步更新循环区间。
+  Future<void> previousCue(List<TimedSubtitle> cues) async {
+    if (!state.hasTrack || cues.isEmpty) return;
+    final currentIdx = findActiveCueIndex(cues, state.position.inMilliseconds);
+    final targetIdx = currentIdx <= 0 ? 0 : currentIdx - 1;
+    final next = targetIdx + 1 < cues.length ? cues[targetIdx + 1] : null;
+    await seekToCue(cues[targetIdx], nextCue: next);
+  }
+
+  /// 跳到下一句起始时间（末句不越界）；若开启单句循环则同步更新循环区间。
+  Future<void> nextCue(List<TimedSubtitle> cues) async {
+    if (!state.hasTrack || cues.isEmpty) return;
+    final currentIdx = findActiveCueIndex(cues, state.position.inMilliseconds);
+    final targetIdx = currentIdx < 0
+        ? 0
+        : (currentIdx >= cues.length - 1 ? cues.length - 1 : currentIdx + 1);
+    final next = targetIdx + 1 < cues.length ? cues[targetIdx + 1] : null;
+    await seekToCue(cues[targetIdx], nextCue: next);
+  }
+
+  /// 一键开关当前句循环；开启时若进度不在当前句内则自动跳至句首并开始播放。
+  Future<void> toggleSingleCueLoop(List<TimedSubtitle> cues) async {
+    if (!state.hasTrack || cues.isEmpty) return;
+    if (state.isSingleCueLooping) {
+      clearLoopRange();
+      return;
+    }
+    final activeIdx = findActiveCueIndex(cues, state.position.inMilliseconds);
+    final targetIdx = activeIdx < 0 ? 0 : activeIdx;
+    final cue = cues[targetIdx];
+    final end = _safeCueEnd(
+      cue,
+      nextCue: targetIdx + 1 < cues.length ? cues[targetIdx + 1] : null,
+    );
+    final outsideRange = state.position < cue.start || state.position >= end;
+    await setSingleCueLoop(
+      start: cue.start,
+      end: end,
+      maxRepeats: state.singleCueMaxRepeats,
+      seekToStart: outsideRange,
+    );
+    if (!state.playing) {
+      await play();
+    }
+  }
+
+  /// 设置单句循环次数（`null` 表示无限，或 3 / 5 等正整数）；若单句循环正在生效则立即应用。
+  void setSingleCueMaxRepeats(int? maxRepeats) {
+    if (maxRepeats != null && maxRepeats <= 0) {
+      throw ArgumentError.value(maxRepeats, 'maxRepeats', '循环次数必须大于 0');
+    }
+    final currentLoop = state.loopRange;
+    if (currentLoop != null && currentLoop.mode == LoopMode.singleCue) {
+      _completedLoopCount = 0;
+      _setState(
+        state.copyWith(
+          singleCueMaxRepeats: maxRepeats,
+          clearSingleCueMaxRepeats: maxRepeats == null,
+          loopRange: LoopRange.singleCue(
+            start: currentLoop.start,
+            end: currentLoop.end,
+            maxRepeats: maxRepeats,
+          ),
+        ),
+      );
+      return;
+    }
+    _setState(
+      state.copyWith(
+        singleCueMaxRepeats: maxRepeats,
+        clearSingleCueMaxRepeats: maxRepeats == null,
+      ),
+    );
+  }
+
+  /// AB 复读三击交互：第 1 次设 A 点，第 2 次设 B 点并立即开始循环，第 3 次取消。
+  Future<void> handleAbRepeatTap() async {
+    if (!state.hasTrack) return;
+    if (state.isAbRepeating) {
+      clearLoopRange();
+      return;
+    }
+    final pendingA = state.abStart;
+    if (pendingA == null) {
+      _completedLoopCount = 0;
+      _setState(state.copyWith(abStart: state.position, clearLoopRange: true));
+      return;
+    }
+
+    final pointB = state.position;
+    final start = pendingA <= pointB ? pendingA : pointB;
+    var end = pendingA <= pointB ? pointB : pendingA;
+    if (end <= start) {
+      if (state.duration > start) {
+        final extended = start + const Duration(seconds: 3);
+        end = extended > state.duration ? state.duration : extended;
+      } else {
+        _setState(state.copyWith(clearAbStart: true));
+        return;
+      }
+    }
+
+    await setAbLoop(start: start, end: end, seekToStart: true);
+    if (!state.playing) {
+      await play();
+    }
+  }
+
+  /// 切换字幕显示模式（双语 / 仅英 / 仅中 / 盲听隐藏）并持久化。
   Future<void> setSubtitleMode(SubtitleDisplayMode mode) async {
+    if (!mode.isHidden) {
+      _lastVisibleSubtitleMode = mode;
+    }
     await _storage.saveSubtitleMode(mode);
     _setState(state.copyWith(subtitleMode: mode));
+  }
+
+  /// 一键盲听开关：在隐藏字幕与之前选择的可见字幕模式之间无缝切换。
+  Future<void> toggleBlindListening() async {
+    if (state.subtitleMode.isHidden) {
+      await setSubtitleMode(_lastVisibleSubtitleMode);
+    } else {
+      _lastVisibleSubtitleMode = state.subtitleMode;
+      await setSubtitleMode(SubtitleDisplayMode.hidden);
+    }
   }
 
   Future<void> skipBackward([Duration step = kSeekStep]) =>
@@ -305,7 +467,11 @@ class PlayerController extends Notifier<PlayerState> {
     _completedLoopCount = 0;
     await _engine.stop();
     _setState(
-      PlayerState(speed: state.speed, subtitleMode: state.subtitleMode),
+      PlayerState(
+        speed: state.speed,
+        subtitleMode: state.subtitleMode,
+        singleCueMaxRepeats: state.singleCueMaxRepeats,
+      ),
     );
   }
 
@@ -316,16 +482,20 @@ class PlayerController extends Notifier<PlayerState> {
       _completedLoopCount = 0;
       await _engine.stop();
       _setState(
-        PlayerState(speed: state.speed, subtitleMode: state.subtitleMode),
+        PlayerState(
+          speed: state.speed,
+          subtitleMode: state.subtitleMode,
+          singleCueMaxRepeats: state.singleCueMaxRepeats,
+        ),
       );
     }
   }
 
-  // ---- 以下为 M4 精听片段循环（单句循环 / AB 复读）预留接口 ----
+  // ---- 片段循环底层接口（单句循环 / AB 复读共用） ----
 
   Future<void> setLoopRange(LoopRange range, {bool seekToStart = true}) async {
     _completedLoopCount = 0;
-    _setState(state.copyWith(loopRange: range));
+    _setState(state.copyWith(loopRange: range, clearAbStart: true));
     if (seekToStart) {
       await seek(range.start);
     }
@@ -353,6 +523,6 @@ class PlayerController extends Notifier<PlayerState> {
 
   void clearLoopRange() {
     _completedLoopCount = 0;
-    _setState(state.copyWith(clearLoopRange: true));
+    _setState(state.copyWith(clearLoopRange: true, clearAbStart: true));
   }
 }
