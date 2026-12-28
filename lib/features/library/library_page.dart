@@ -1,6 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 
+import '../../core/audio/audio_models.dart';
+import '../player/player_page.dart';
+import '../player/player_providers.dart';
 import 'import_page.dart';
 import 'library_providers.dart';
 
@@ -10,6 +14,14 @@ class LibraryPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final media = ref.watch(mediaListProvider);
+    final activeMediaId = ref.watch(
+      playerControllerProvider.select((s) => s.currentTrack?.mediaId),
+    );
+    final isPlaying = ref.watch(
+      playerControllerProvider.select((s) => s.playing),
+    );
+    final colors = Theme.of(context).colorScheme;
+
     return Scaffold(
       appBar: AppBar(title: const Text('资料库')),
       body: media.when(
@@ -22,11 +34,12 @@ class LibraryPage extends ConsumerWidget {
                 separatorBuilder: (_, _) => const Divider(height: 1),
                 itemBuilder: (context, i) {
                   final m = items[i];
+                  final isCurrent = activeMediaId == m.id;
                   return Dismissible(
                     key: ValueKey(m.id),
                     direction: DismissDirection.endToStart,
                     background: Container(
-                      color: Theme.of(context).colorScheme.errorContainer,
+                      color: colors.errorContainer,
                       alignment: Alignment.centerRight,
                       padding: const EdgeInsets.only(right: 24),
                       child: const Icon(Icons.delete),
@@ -51,17 +64,49 @@ class LibraryPage extends ConsumerWidget {
                         ) ??
                         false,
                     onDismissed: (_) async {
+                      await ref
+                          .read(playerControllerProvider.notifier)
+                          .handleMediaDeleted(m.id);
                       final service = await ref.read(
                         importServiceProvider.future,
                       );
                       await service.remove(m);
                     },
                     child: ListTile(
-                      leading: const Icon(Icons.headphones),
-                      title: Text(m.title),
+                      leading: Icon(
+                        isCurrent && isPlaying
+                            ? Icons.graphic_eq
+                            : Icons.headphones,
+                        color: isCurrent ? colors.primary : null,
+                      ),
+                      title: Text(
+                        m.title,
+                        style: isCurrent
+                            ? TextStyle(
+                                color: colors.primary,
+                                fontWeight: FontWeight.w600,
+                              )
+                            : null,
+                      ),
                       subtitle: Text(
                         m.cueCount == 0 ? '无字幕' : '${m.cueCount} 句字幕',
                       ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () async {
+                        final docsDir = await ref.read(docsDirProvider.future);
+                        if (!context.mounted) return;
+                        final track = PlaybackTrack(
+                          mediaId: m.id,
+                          title: m.title,
+                          filePath: p.join(docsDir.path, m.audioRelPath),
+                          cueCount: m.cueCount,
+                        );
+                        await Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => PlayerPage(initialTrack: track),
+                          ),
+                        );
+                      },
                     ),
                   );
                 },

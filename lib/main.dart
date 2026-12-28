@@ -1,8 +1,33 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/app.dart';
+import 'core/audio/audio_engine.dart';
+import 'core/audio/playback_storage.dart';
+import 'core/audio/tingjian_audio_handler.dart';
+import 'features/player/player_providers.dart';
 
-void main() {
-  runApp(const ProviderScope(child: TingjianApp()));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  final prefs = await SharedPreferences.getInstance();
+  final storage = SharedPreferencesPlaybackStorage(prefs);
+
+  AudioEngine audioEngine;
+  try {
+    audioEngine = await TingjianAudioHandler.init();
+  } catch (_) {
+    audioEngine = TingjianAudioHandler();
+  }
+
+  runApp(
+    ProviderScope(
+      overrides: [
+        audioEngineProvider.overrideWithValue(audioEngine),
+        playbackStorageProvider.overrideWithValue(storage),
+      ],
+      child: const TingjianApp(),
+    ),
+  );
 }
