@@ -5,17 +5,22 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/audio/audio_models.dart';
 import '../../core/subtitle/subtitle_sync.dart';
+import '../favorites/favorite_utils.dart';
+import '../favorites/favorites_providers.dart';
 import 'player_providers.dart';
 import 'player_state.dart';
 import 'subtitle_sync_view.dart';
 
 /// 播放器页面：支持播放/暂停、进度条拖动、0.5–2.0 倍速、双语字幕同步，
-/// 以及核心精听控制（单句循环、上一句/下一句、AB 复读与一键盲听）。
+/// 以及核心精听控制（单句循环、上一句/下一句、AB 复读、一键盲听与难句/生词收藏）。
 class PlayerPage extends ConsumerStatefulWidget {
-  const PlayerPage({super.key, this.initialTrack});
+  const PlayerPage({super.key, this.initialTrack, this.initialPosition});
 
-  /// 从资料库进入时传入；从迷你播放条进入时可为空（直接展示当前正在播放的曲目）。
+  /// 从资料库或收藏页进入时传入；从迷你播放条进入时可为空（直接展示当前正在播放的曲目）。
   final PlaybackTrack? initialTrack;
+
+  /// 可选初始跳转位置（供收藏原声回跳直接定位至目标句起始时间）。
+  final Duration? initialPosition;
 
   @override
   ConsumerState<PlayerPage> createState() => _PlayerPageState();
@@ -31,7 +36,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     if (track != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        unawaited(ref.read(playerControllerProvider.notifier).openTrack(track));
+        unawaited(
+          ref
+              .read(playerControllerProvider.notifier)
+              .openTrack(track, startPosition: widget.initialPosition),
+        );
       });
     }
   }
@@ -42,6 +51,52 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       showDragHandle: true,
       builder: (_) => const _SpeedPickerSheet(),
     );
+  }
+
+  Future<void> _toggleSentenceFavorite(
+    PlaybackTrack track,
+    TimedSubtitle cue,
+  ) async {
+    final added = await ref
+        .read(favoritesServiceProvider)
+        .toggleSentence(
+          mediaId: track.mediaId,
+          mediaTitle: track.title,
+          startMs: cue.startMs,
+          endMs: cue.endMs,
+          en: cue.en,
+          zh: cue.zh,
+        );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(added ? '已收藏难句' : '已取消难句收藏'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+  }
+
+  Future<void> _showWordCollectSheet(
+    PlaybackTrack track,
+    TimedSubtitle cue,
+  ) async {
+    final savedWord = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _WordCollectSheet(track: track, cue: cue),
+    );
+    if (!mounted || savedWord == null) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('已收藏生词「$savedWord」'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
   }
 
   @override
@@ -63,6 +118,13 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         : ref.watch(mediaSubtitlesProvider(track.mediaId));
     final cues = subtitlesAsync.asData?.value ?? const <TimedSubtitle>[];
     final hasSubtitles = cues.isNotEmpty;
+    final favoritedStartMs = track == null
+        ? const <int>{}
+        : (ref
+                  .watch(favoritedSentenceStartMsProvider(track.mediaId))
+                  .asData
+                  ?.value ??
+              const <int>{});
 
     return Scaffold(
       appBar: AppBar(
@@ -110,6 +172,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                               child: SubtitleSyncView(
                                 cues: loadedCues,
                                 mode: state.subtitleMode,
+                                favoritedStartMs: favoritedStartMs,
                                 onCueTap: (cue) {
                                   final idx = loadedCues.indexOf(cue);
                                   final next =
@@ -118,6 +181,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                                       : null;
                                   unawaited(ctl.seekToCue(cue, nextCue: next));
                                 },
+                                onToggleSentenceFavorite: (cue) => unawaited(
+                                  _toggleSentenceFavorite(track, cue),
+                                ),
+                                onCollectWord: (cue) => unawaited(
+                                  _showWordCollectSheet(track, cue),
+                                ),
                               ),
                             ),
                           ],
@@ -832,6 +901,130 @@ class _SpeedPickerSheet extends ConsumerWidget {
                   style: theme.textTheme.bodySmall,
                 ),
               ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WordCollectSheet extends ConsumerStatefulWidget {
+  const _WordCollectSheet({required this.track, required this.cue});
+
+  final PlaybackTrack track;
+  final TimedSubtitle cue;
+
+  @override
+  ConsumerState<_WordCollectSheet> createState() => _WordCollectSheetState();
+}
+
+class _WordCollectSheetState extends ConsumerState<_WordCollectSheet> {
+  final TextEditingController _noteCtl = TextEditingController();
+  late final List<String> _words;
+  String? _selectedWord;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _words = extractEnglishWords(widget.cue.en);
+  }
+
+  @override
+  void dispose() {
+    _noteCtl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final word = _selectedWord;
+    if (word == null || _saving) return;
+    setState(() => _saving = true);
+    try {
+      await ref
+          .read(favoritesServiceProvider)
+          .saveWord(
+            mediaId: widget.track.mediaId,
+            mediaTitle: widget.track.title,
+            startMs: widget.cue.startMs,
+            endMs: widget.cue.endMs,
+            word: word,
+            en: widget.cue.en,
+            zh: widget.cue.zh,
+            note: _noteCtl.text,
+          );
+      if (mounted) Navigator.of(context).pop(word);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + bottomInset),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('点选单词收藏生词', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(widget.cue.en, style: theme.textTheme.bodyMedium),
+                  if (widget.cue.zh.trim().isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      widget.cue.zh,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final word in _words)
+                  ChoiceChip(
+                    label: Text(word),
+                    selected: _selectedWord == word,
+                    onSelected: (_) => setState(() => _selectedWord = word),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _noteCtl,
+              decoration: const InputDecoration(
+                labelText: '简短备注（可选，如释义或用法）',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+              maxLines: 2,
+              minLines: 1,
+            ),
+            const SizedBox(height: 14),
+            FilledButton(
+              onPressed: _selectedWord == null || _saving ? null : _save,
+              child: const Text('收藏生词'),
             ),
           ],
         ),

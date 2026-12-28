@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tingjian/core/audio/audio_models.dart';
 import 'package:tingjian/core/audio/playback_storage.dart';
 import 'package:tingjian/core/subtitle/subtitle_sync.dart';
+import 'package:tingjian/features/favorites/favorites_providers.dart';
 import 'package:tingjian/features/player/player_page.dart';
 import 'package:tingjian/features/player/player_providers.dart';
 
@@ -59,6 +60,8 @@ void main() {
           audioEngineProvider.overrideWithValue(engine1),
           playbackStorageProvider.overrideWithValue(storage1),
           mediaSubtitlesProvider(200).overrideWith((ref) async => cues),
+          favoritedSentenceStartMsProvider(200)
+              .overrideWith((ref) => Stream.value(const {})),
         ],
         child: const MaterialApp(home: PlayerPage(initialTrack: trackWithSubs)),
       ),
@@ -94,6 +97,8 @@ void main() {
           audioEngineProvider.overrideWithValue(engine),
           playbackStorageProvider.overrideWithValue(storage),
           mediaSubtitlesProvider(201).overrideWith((ref) async => const []),
+          favoritedSentenceStartMsProvider(201)
+              .overrideWith((ref) => Stream.value(const {})),
         ],
         child: const MaterialApp(home: PlayerPage(initialTrack: trackNoSubs)),
       ),
@@ -117,6 +122,8 @@ void main() {
           audioEngineProvider.overrideWithValue(engine),
           playbackStorageProvider.overrideWithValue(storage),
           mediaSubtitlesProvider(200).overrideWith((ref) async => cues),
+          favoritedSentenceStartMsProvider(200)
+              .overrideWith((ref) => Stream.value(const {})),
         ],
         child: const MaterialApp(home: PlayerPage(initialTrack: trackWithSubs)),
       ),
@@ -162,6 +169,8 @@ void main() {
           audioEngineProvider.overrideWithValue(engine),
           playbackStorageProvider.overrideWithValue(storage),
           mediaSubtitlesProvider(200).overrideWith((ref) async => cues),
+          favoritedSentenceStartMsProvider(200)
+              .overrideWith((ref) => Stream.value(const {})),
         ],
         child: const MaterialApp(home: PlayerPage(initialTrack: trackWithSubs)),
       ),
@@ -203,6 +212,8 @@ void main() {
           audioEngineProvider.overrideWithValue(engine),
           playbackStorageProvider.overrideWithValue(storage),
           mediaSubtitlesProvider(200).overrideWith((ref) async => cues),
+          favoritedSentenceStartMsProvider(200)
+              .overrideWith((ref) => Stream.value(const {})),
         ],
         child: const MaterialApp(home: PlayerPage(initialTrack: trackWithSubs)),
       ),

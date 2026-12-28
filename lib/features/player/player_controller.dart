@@ -170,13 +170,22 @@ class PlayerController extends Notifier<PlayerState> {
     return cue.start + const Duration(seconds: 3);
   }
 
-  /// 打开并加载一条音频，自动恢复上次进度、倍速与字幕显示模式偏好。
-  Future<void> openTrack(PlaybackTrack track, {bool autoPlay = true}) async {
+  /// 打开并加载一条音频，默认自动恢复上次进度、倍速与字幕显示模式偏好；
+  /// 若传入 [startPosition]（如从收藏原声回跳），则优先跳至该位置并清除旧循环区间。
+  Future<void> openTrack(
+    PlaybackTrack track, {
+    bool autoPlay = true,
+    Duration? startPosition,
+  }) async {
     final current = state.currentTrack;
     if (current != null &&
         current.mediaId == track.mediaId &&
         state.status != PlaybackStatus.idle &&
         state.status != PlaybackStatus.error) {
+      if (startPosition != null) {
+        clearLoopRange();
+        await seek(startPosition);
+      }
       if (autoPlay && !state.playing) {
         await play();
       }
@@ -189,7 +198,8 @@ class PlayerController extends Notifier<PlayerState> {
     }
 
     _completedLoopCount = 0;
-    final savedPos = await _storage.loadPosition(track.mediaId);
+    final targetPos =
+        startPosition ?? await _storage.loadPosition(track.mediaId);
     final savedSpeed = await _storage.loadSpeed();
     final savedSubtitleMode = await _storage.loadSubtitleMode();
     if (!savedSubtitleMode.isHidden) {
@@ -201,7 +211,7 @@ class PlayerController extends Notifier<PlayerState> {
         currentTrack: track,
         status: PlaybackStatus.loading,
         playing: false,
-        position: savedPos,
+        position: targetPos,
         speed: savedSpeed,
         subtitleMode: savedSubtitleMode,
         clearLoopRange: true,
@@ -211,14 +221,23 @@ class PlayerController extends Notifier<PlayerState> {
     );
 
     try {
-      final duration = await _engine.loadFile(track, initialPosition: savedPos);
-      var effectivePos = savedPos;
-      if (duration != null &&
+      final duration = await _engine.loadFile(
+        track,
+        initialPosition: targetPos,
+      );
+      var effectivePos = targetPos;
+      if (startPosition == null &&
+          duration != null &&
           duration > Duration.zero &&
-          savedPos >= duration - _nearEndThreshold) {
+          targetPos >= duration - _nearEndThreshold) {
         effectivePos = Duration.zero;
         await _engine.seek(Duration.zero);
         await _storage.savePosition(track.mediaId, Duration.zero);
+      } else if (duration != null &&
+          duration > Duration.zero &&
+          effectivePos > duration) {
+        effectivePos = duration;
+        await _engine.seek(duration);
       }
       await _engine.setSpeed(savedSpeed);
       _lastSavedMediaId = track.mediaId;

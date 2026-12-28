@@ -5,23 +5,31 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/subtitle/subtitle_sync.dart';
+import '../favorites/favorite_utils.dart';
 import 'player_providers.dart';
 
 /// 字幕同步列表：
 /// - 订阅 M2 的实时进度流，用二分查找定位当前句并自动滚动至视口舒适区域；
 /// - 用户手动上下滑动时自动暂停跟随（不与用户抢屏幕），并浮出「回到当前句」按钮；
-/// - 点击任意一句立即跳转播放并恢复自动跟随。
+/// - 点击任意一句立即跳转播放并恢复自动跟随；
+/// - 支持行内星标收藏/取消难句，以及点击收词按钮或长按字幕点选单词收藏生词。
 class SubtitleSyncView extends ConsumerStatefulWidget {
   const SubtitleSyncView({
     super.key,
     required this.cues,
     required this.mode,
     required this.onCueTap,
+    this.favoritedStartMs = const {},
+    this.onToggleSentenceFavorite,
+    this.onCollectWord,
   });
 
   final List<TimedSubtitle> cues;
   final SubtitleDisplayMode mode;
   final ValueChanged<TimedSubtitle> onCueTap;
+  final Set<int> favoritedStartMs;
+  final ValueChanged<TimedSubtitle>? onToggleSentenceFavorite;
+  final ValueChanged<TimedSubtitle>? onCollectWord;
 
   @override
   ConsumerState<SubtitleSyncView> createState() => _SubtitleSyncViewState();
@@ -170,18 +178,28 @@ class _SubtitleSyncViewState extends ConsumerState<SubtitleSyncView> {
             itemBuilder: (context, index) {
               final cue = widget.cues[index];
               final isActive = index == activeIndex;
+              final isFavorited = widget.favoritedStartMs.contains(cue.startMs);
+              final hasEnglishWords = extractEnglishWords(cue.en).isNotEmpty;
               return KeyedSubtree(
                 key: _keyFor(index),
                 child: _SubtitleCueTile(
                   cue: cue,
                   mode: widget.mode,
                   isActive: isActive,
+                  isFavorited: isFavorited,
                   onTap: () {
                     if (!_autoFollow) {
                       setState(() => _autoFollow = true);
                     }
                     widget.onCueTap(cue);
                   },
+                  onToggleFavorite: widget.onToggleSentenceFavorite == null
+                      ? null
+                      : () => widget.onToggleSentenceFavorite!(cue),
+                  onCollectWord:
+                      widget.onCollectWord == null || !hasEnglishWords
+                      ? null
+                      : () => widget.onCollectWord!(cue),
                 ),
               );
             },
@@ -210,13 +228,19 @@ class _SubtitleCueTile extends StatelessWidget {
     required this.cue,
     required this.mode,
     required this.isActive,
+    required this.isFavorited,
     required this.onTap,
+    this.onToggleFavorite,
+    this.onCollectWord,
   });
 
   final TimedSubtitle cue;
   final SubtitleDisplayMode mode;
   final bool isActive;
+  final bool isFavorited;
   final VoidCallback onTap;
+  final VoidCallback? onToggleFavorite;
+  final VoidCallback? onCollectWord;
 
   @override
   Widget build(BuildContext context) {
@@ -243,8 +267,9 @@ class _SubtitleCueTile extends StatelessWidget {
           child: InkWell(
             borderRadius: BorderRadius.circular(12),
             onTap: onTap,
+            onLongPress: onCollectWord,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -301,6 +326,48 @@ class _SubtitleCueTile extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (onToggleFavorite != null || onCollectWord != null)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (onCollectWord != null)
+                          IconButton(
+                            key: ValueKey('fav_word_${cue.idx}'),
+                            icon: Icon(
+                              Icons.bookmark_add_outlined,
+                              size: 19,
+                              color: colors.onSurfaceVariant,
+                            ),
+                            tooltip: '收藏生词',
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 32,
+                              height: 32,
+                            ),
+                            padding: EdgeInsets.zero,
+                            onPressed: onCollectWord,
+                          ),
+                        if (onToggleFavorite != null)
+                          IconButton(
+                            key: ValueKey('fav_star_${cue.idx}'),
+                            icon: Icon(
+                              isFavorited ? Icons.star : Icons.star_outline,
+                              size: 20,
+                              color: isFavorited
+                                  ? colors.primary
+                                  : colors.onSurfaceVariant,
+                            ),
+                            tooltip: isFavorited ? '取消收藏难句' : '收藏难句',
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 32,
+                              height: 32,
+                            ),
+                            padding: EdgeInsets.zero,
+                            onPressed: onToggleFavorite,
+                          ),
+                      ],
+                    ),
                 ],
               ),
             ),

@@ -240,4 +240,28 @@ void main() {
     );
     expect(await storage.loadSubtitleMode(), SubtitleDisplayMode.hidden);
   });
+
+  test('带指定起始时间打开音频（收藏原声回跳）无论是否已加载均精准跳转并开播', () async {
+    await storage.savePosition(1, const Duration(seconds: 50));
+    final ctl = container.read(playerControllerProvider.notifier);
+
+    // 首次加载时优先使用 startPosition（而非上次记忆的 50s）
+    await ctl.openTrack(track1, startPosition: const Duration(seconds: 12));
+    expect(
+      container.read(playerControllerProvider).position,
+      const Duration(seconds: 12),
+    );
+    expect(container.read(playerControllerProvider).playing, isTrue);
+
+    // 同一音频已加载且暂停时，再次传入新 startPosition 直接跳转并开播（不重复 loadFile）
+    await ctl.pause();
+    final loadCountBefore = engine.loadCount;
+    await ctl.openTrack(track1, startPosition: const Duration(seconds: 28));
+    expect(engine.loadCount, loadCountBefore);
+    expect(
+      container.read(playerControllerProvider).position,
+      const Duration(seconds: 28),
+    );
+    expect(container.read(playerControllerProvider).playing, isTrue);
+  });
 }

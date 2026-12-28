@@ -3,6 +3,10 @@ import 'package:drift_flutter/drift_flutter.dart';
 
 part 'app_database.g.dart';
 
+/// 收藏类型常量。
+const String kFavoriteKindSentence = 'sentence';
+const String kFavoriteKindWord = 'word';
+
 /// 一条音频资料。音频文件路径存「相对 App 文档目录」的相对路径，
 /// 因为 iOS 每次更新后容器的绝对路径可能变化。
 class MediaItems extends Table {
@@ -25,16 +29,42 @@ class SubtitleLines extends Table {
   TextColumn get zh => text().withDefault(const Constant(''))();
 }
 
-@DriftDatabase(tables: [MediaItems, SubtitleLines])
+/// 生词与难句收藏表。
+/// 原音频删除时通过 `ON DELETE SET NULL` 置空 [mediaId]，保留收藏文本供复习。
+class Favorites extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get kind => text()();
+  IntColumn get mediaId => integer().nullable().references(
+    MediaItems,
+    #id,
+    onDelete: KeyAction.setNull,
+  )();
+  TextColumn get mediaTitle => text().withDefault(const Constant(''))();
+  IntColumn get startMs => integer()();
+  IntColumn get endMs => integer()();
+  TextColumn get word => text().withDefault(const Constant(''))();
+  TextColumn get en => text().withDefault(const Constant(''))();
+  TextColumn get zh => text().withDefault(const Constant(''))();
+  TextColumn get note => text().withDefault(const Constant(''))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+@DriftDatabase(tables: [MediaItems, SubtitleLines, Favorites])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'tingjian'));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) => m.createAll(),
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await m.createTable(favorites);
+      }
+    },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
     },
@@ -77,4 +107,119 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> deleteMedia(int id) =>
       (delete(mediaItems)..where((t) => t.id.equals(id))).go();
+
+  // ---- 收藏（难句 / 生词） ----
+
+  Stream<List<Favorite>> watchFavorites({String? kind}) {
+    final query = select(favorites);
+    if (kind != null) {
+      query.where((t) => t.kind.equals(kind));
+    }
+    query.orderBy([
+      (t) => OrderingTerm.desc(t.createdAt),
+      (t) => OrderingTerm.desc(t.id),
+    ]);
+    return query.watch();
+  }
+
+  Stream<List<Favorite>> watchSentenceFavoritesForMedia(int mediaId) =>
+      (select(favorites)
+            ..where(
+              (t) =>
+                  t.mediaId.equals(mediaId) &
+                  t.kind.equals(kFavoriteKindSentence),
+            )
+            ..orderBy([(t) => OrderingTerm.asc(t.startMs)]))
+          .watch();
+
+  /// 切换指定句子的收藏状态；返回 `true` 表示已收藏，`false` 表示已取消收藏。
+  Future<bool> toggleSentenceFavorite({
+    required int mediaId,
+    required String mediaTitle,
+    required int startMs,
+    required int endMs,
+    required String en,
+    required String zh,
+    String note = '',
+  }) {
+    return transaction(() async {
+      final existing =
+          await (select(favorites)..where(
+                (t) =>
+                    t.kind.equals(kFavoriteKindSentence) &
+                    t.mediaId.equals(mediaId) &
+                    t.startMs.equals(startMs),
+              ))
+              .getSingleOrNull();
+      if (existing != null) {
+        await (delete(favorites)..where((t) => t.id.equals(existing.id))).go();
+        return false;
+      }
+      await into(favorites).insert(
+        FavoritesCompanion.insert(
+          kind: kFavoriteKindSentence,
+          mediaId: Value(mediaId),
+          mediaTitle: Value(mediaTitle),
+          startMs: startMs,
+          endMs: endMs,
+          en: Value(en),
+          zh: Value(zh),
+          note: Value(note),
+        ),
+      );
+      return true;
+    });
+  }
+
+  /// 保存生词收藏；若同一音频同一句已存在相同单词（忽略大小写），更新单词与备注避免重复。
+  Future<int> saveWordFavorite({
+    required int mediaId,
+    required String mediaTitle,
+    required int startMs,
+    required int endMs,
+    required String word,
+    required String en,
+    required String zh,
+    String note = '',
+  }) {
+    final trimmedWord = word.trim();
+    final trimmedNote = note.trim();
+    return transaction(() async {
+      final candidates =
+          await (select(favorites)..where(
+                (t) =>
+                    t.kind.equals(kFavoriteKindWord) &
+                    t.mediaId.equals(mediaId) &
+                    t.startMs.equals(startMs),
+              ))
+              .get();
+      for (final item in candidates) {
+        if (item.word.toLowerCase() == trimmedWord.toLowerCase()) {
+          await (update(favorites)..where((t) => t.id.equals(item.id))).write(
+            FavoritesCompanion(
+              word: Value(trimmedWord),
+              note: Value(trimmedNote),
+            ),
+          );
+          return item.id;
+        }
+      }
+      return into(favorites).insert(
+        FavoritesCompanion.insert(
+          kind: kFavoriteKindWord,
+          mediaId: Value(mediaId),
+          mediaTitle: Value(mediaTitle),
+          startMs: startMs,
+          endMs: endMs,
+          word: Value(trimmedWord),
+          en: Value(en),
+          zh: Value(zh),
+          note: Value(trimmedNote),
+        ),
+      );
+    });
+  }
+
+  Future<void> deleteFavorite(int id) =>
+      (delete(favorites)..where((t) => t.id.equals(id))).go();
 }
