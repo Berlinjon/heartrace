@@ -12,15 +12,24 @@ final GoRouter _router = GoRouter(
     StatefulShellRoute.indexedStack(
       builder: (context, state, shell) => AppShell(shell: shell),
       branches: [
-        StatefulShellBranch(routes: [
-          GoRoute(path: '/library', builder: (_, _) => const LibraryPage()),
-        ]),
-        StatefulShellBranch(routes: [
-          GoRoute(path: '/favorites', builder: (_, _) => const FavoritesPage()),
-        ]),
-        StatefulShellBranch(routes: [
-          GoRoute(path: '/settings', builder: (_, _) => const SettingsPage()),
-        ]),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(path: '/library', builder: (_, _) => const LibraryPage()),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/favorites',
+              builder: (_, _) => const FavoritesPage(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(path: '/settings', builder: (_, _) => const SettingsPage()),
+          ],
+        ),
       ],
     ),
   ],

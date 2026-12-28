@@ -7,3 +7,8 @@
 | flutter_riverpod | 状态管理 | MIT |
 | go_router | 路由 | BSD-3-Clause |
 | material_ui | Material 组件（Flutter 官方） | BSD-3-Clause |
+| drift / drift_flutter | 本地数据库（SQLite） | MIT |
+| drift_dev / build_runner | 数据库代码生成（仅开发期） | MIT / BSD-3-Clause |
+| path_provider | 获取 App 文档目录 | BSD-3-Clause |
+| file_picker | 选择本地文件 | MIT |
+| path | 路径处理 | BSD-3-Clause |
