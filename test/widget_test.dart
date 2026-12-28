@@ -25,6 +25,6 @@ void main() {
 
     await tester.tap(find.text('设置').last);
     await tester.pumpAndSettle();
-    expect(find.text('听见 · 英语精听'), findsOneWidget);
+    expect(find.text('偏好设置'), findsOneWidget);
   });
 }

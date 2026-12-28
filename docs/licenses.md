@@ -15,4 +15,4 @@
 | just_audio | 音频播放引擎 | MIT |
 | audio_service | 后台播放与锁屏媒体控制 | MIT |
 | audio_session | 音频焦点与系统中断管理 | MIT |
-| shared_preferences | 播放进度与倍速本地存储 | BSD-3-Clause |
+| shared_preferences | 播放进度、倍速与偏好设置本地存储 | BSD-3-Clause |

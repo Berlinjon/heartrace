@@ -57,25 +57,37 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     PlaybackTrack track,
     TimedSubtitle cue,
   ) async {
-    final added = await ref
-        .read(favoritesServiceProvider)
-        .toggleSentence(
-          mediaId: track.mediaId,
-          mediaTitle: track.title,
-          startMs: cue.startMs,
-          endMs: cue.endMs,
-          en: cue.en,
-          zh: cue.zh,
+    try {
+      final added = await ref
+          .read(favoritesServiceProvider)
+          .toggleSentence(
+            mediaId: track.mediaId,
+            mediaTitle: track.title,
+            startMs: cue.startMs,
+            endMs: cue.endMs,
+            en: cue.en,
+            zh: cue.zh,
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(added ? '已收藏难句' : '已取消难句收藏'),
+            duration: const Duration(seconds: 2),
+          ),
         );
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(added ? '已收藏难句' : '已取消难句收藏'),
-          duration: const Duration(seconds: 2),
-        ),
-      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('收藏操作失败，请稍后重试'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+    }
   }
 
   Future<void> _showWordCollectSheet(
@@ -144,7 +156,23 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                   : subtitlesAsync.when(
                       loading: () =>
                           const Center(child: CircularProgressIndicator()),
-                      error: (e, _) => Center(child: Text('字幕读取失败：$e')),
+                      error: (_, _) => Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 28),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.subtitles_off_outlined,
+                                size: 42,
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                              const SizedBox(height: 10),
+                              const Text('字幕读取失败，您仍可正常收听音频'),
+                            ],
+                          ),
+                        ),
+                      ),
                       data: (loadedCues) {
                         if (loadedCues.isEmpty) {
                           return _NoSubtitleView(

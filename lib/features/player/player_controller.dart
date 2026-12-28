@@ -266,10 +266,28 @@ class PlayerController extends Notifier<PlayerState> {
         state.copyWith(
           status: PlaybackStatus.error,
           playing: false,
-          errorMessage: '音频加载失败：$e',
+          errorMessage: _formatLoadError(e),
         ),
       );
     }
+  }
+
+  String _formatLoadError(Object error) {
+    final text = error.toString().toLowerCase();
+    if (text.contains('no such file') ||
+        text.contains('cannot open file') ||
+        text.contains('not found') ||
+        text.contains('enoent')) {
+      return '音频加载失败：找不到本地音频文件，可能已被移除';
+    }
+    if (text.contains('format') ||
+        text.contains('codec') ||
+        text.contains('unrecognized') ||
+        text.contains('corrupt') ||
+        text.contains('source error')) {
+      return '音频加载失败：文件可能已损坏或格式不受支持';
+    }
+    return '音频加载失败，请确认文件完整后重试';
   }
 
   Future<void> play() async {

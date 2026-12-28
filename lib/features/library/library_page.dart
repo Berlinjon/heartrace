@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -8,11 +11,42 @@ import '../player/player_providers.dart';
 import 'import_page.dart';
 import 'library_providers.dart';
 
-class LibraryPage extends ConsumerWidget {
+class LibraryPage extends ConsumerStatefulWidget {
   const LibraryPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<LibraryPage> createState() => _LibraryPageState();
+}
+
+class _LibraryPageState extends ConsumerState<LibraryPage> {
+  bool _loadingSample = false;
+
+  void _showToast(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _loadSampleMaterial() async {
+    if (_loadingSample) return;
+    setState(() => _loadingSample = true);
+    try {
+      final service = await ref.read(sampleDataServiceProvider.future);
+      await service.installSampleMaterial();
+      if (!mounted) return;
+      _showToast('已加载示例资料，点击即可开始精听体验');
+    } catch (_) {
+      if (!mounted) return;
+      _showToast('加载示例资料失败，请稍后重试');
+    } finally {
+      if (mounted) {
+        setState(() => _loadingSample = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final media = ref.watch(mediaListProvider);
     final activeMediaId = ref.watch(
       playerControllerProvider.select((s) => s.currentTrack?.mediaId),
@@ -26,9 +60,24 @@ class LibraryPage extends ConsumerWidget {
       appBar: AppBar(title: const Text('资料库')),
       body: media.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('读取失败：$e')),
+        error: (_, _) => Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.error_outline, size: 44, color: colors.error),
+                const SizedBox(height: 12),
+                const Text('资料库读取失败，请重启应用后重试'),
+              ],
+            ),
+          ),
+        ),
         data: (items) => items.isEmpty
-            ? const Center(child: Text('还没有音频，点右下角「导入」添加'))
+            ? _EmptyLibraryView(
+                loadingSample: _loadingSample,
+                onLoadSample: () => unawaited(_loadSampleMaterial()),
+              )
             : ListView.separated(
                 itemCount: items.length,
                 separatorBuilder: (_, _) => const Divider(height: 1),
@@ -64,13 +113,19 @@ class LibraryPage extends ConsumerWidget {
                         ) ??
                         false,
                     onDismissed: (_) async {
-                      await ref
-                          .read(playerControllerProvider.notifier)
-                          .handleMediaDeleted(m.id);
-                      final service = await ref.read(
-                        importServiceProvider.future,
-                      );
-                      await service.remove(m);
+                      try {
+                        await ref
+                            .read(playerControllerProvider.notifier)
+                            .handleMediaDeleted(m.id);
+                        final service = await ref.read(
+                          importServiceProvider.future,
+                        );
+                        await service.remove(m);
+                      } catch (_) {
+                        if (context.mounted) {
+                          _showToast('删除资料时出现异常，请稍后重试');
+                        }
+                      }
                     },
                     child: ListTile(
                       leading: Icon(
@@ -93,19 +148,32 @@ class LibraryPage extends ConsumerWidget {
                       ),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () async {
-                        final docsDir = await ref.read(docsDirProvider.future);
-                        if (!context.mounted) return;
-                        final track = PlaybackTrack(
-                          mediaId: m.id,
-                          title: m.title,
-                          filePath: p.join(docsDir.path, m.audioRelPath),
-                          cueCount: m.cueCount,
-                        );
-                        await Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => PlayerPage(initialTrack: track),
-                          ),
-                        );
+                        try {
+                          final docsDir = await ref.read(
+                            docsDirProvider.future,
+                          );
+                          if (!context.mounted) return;
+                          final fullPath = p.join(docsDir.path, m.audioRelPath);
+                          if (!File(fullPath).existsSync()) {
+                            _showToast('音频文件已丢失，可左滑删除后重新导入');
+                            return;
+                          }
+                          final track = PlaybackTrack(
+                            mediaId: m.id,
+                            title: m.title,
+                            filePath: fullPath,
+                            cueCount: m.cueCount,
+                          );
+                          await Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => PlayerPage(initialTrack: track),
+                            ),
+                          );
+                        } catch (_) {
+                          if (context.mounted) {
+                            _showToast('无法打开该音频，请稍后重试');
+                          }
+                        }
                       },
                     ),
                   );
@@ -117,6 +185,65 @@ class LibraryPage extends ConsumerWidget {
         label: const Text('导入'),
         onPressed: () => Navigator.of(context)
             .push(MaterialPageRoute<void>(builder: (_) => const ImportPage())),
+      ),
+    );
+  }
+}
+
+class _EmptyLibraryView extends StatelessWidget {
+  const _EmptyLibraryView({
+    required this.loadingSample,
+    required this.onLoadSample,
+  });
+
+  final bool loadingSample;
+  final VoidCallback onLoadSample;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.headphones_outlined,
+              size: 52,
+              color: colors.primary.withValues(alpha: 0.8),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              '还没有音频，点右下角「导入」添加',
+              style: theme.textTheme.titleSmall,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '首次使用也可以先加载内置示例资料，快速体验字幕同步、单句循环、AB 复读、盲听和收藏。',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+                height: 1.45,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 20),
+            FilledButton.tonalIcon(
+              key: const ValueKey('load_sample_material_btn'),
+              onPressed: loadingSample ? null : onLoadSample,
+              icon: loadingSample
+                  ? const SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.auto_awesome_outlined, size: 18),
+              label: Text(loadingSample ? '正在准备示例资料...' : '加载示例资料'),
+            ),
+          ],
+        ),
       ),
     );
   }

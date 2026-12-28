@@ -44,41 +44,51 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
       return;
     }
 
-    final media = await ref.read(databaseProvider).findMedia(mediaId);
-    if (!mounted) return;
-    if (media == null) {
-      _showToast('原音频已删除，仅可查看文本复习');
-      return;
-    }
+    try {
+      final media = await ref.read(databaseProvider).findMedia(mediaId);
+      if (!mounted) return;
+      if (media == null) {
+        _showToast('原音频已删除，仅可查看文本复习');
+        return;
+      }
 
-    final docsDir = await ref.read(docsDirProvider.future);
-    if (!mounted) return;
-    final fullPath = p.join(docsDir.path, media.audioRelPath);
-    if (!File(fullPath).existsSync()) {
-      _showToast('原音频已删除，仅可查看文本复习');
-      return;
-    }
+      final docsDir = await ref.read(docsDirProvider.future);
+      if (!mounted) return;
+      final fullPath = p.join(docsDir.path, media.audioRelPath);
+      if (!File(fullPath).existsSync()) {
+        _showToast('原音频已删除，仅可查看文本复习');
+        return;
+      }
 
-    final track = PlaybackTrack(
-      mediaId: media.id,
-      title: media.title,
-      filePath: fullPath,
-      cueCount: media.cueCount,
-    );
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => PlayerPage(
-          initialTrack: track,
-          initialPosition: Duration(milliseconds: fav.startMs),
+      final track = PlaybackTrack(
+        mediaId: media.id,
+        title: media.title,
+        filePath: fullPath,
+        cueCount: media.cueCount,
+      );
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PlayerPage(
+            initialTrack: track,
+            initialPosition: Duration(milliseconds: fav.startMs),
+          ),
         ),
-      ),
-    );
+      );
+    } catch (_) {
+      if (!mounted) return;
+      _showToast('无法回放该条收藏，请稍后重试');
+    }
   }
 
   Future<void> _deleteFavorite(Favorite fav) async {
-    await ref.read(favoritesServiceProvider).remove(fav.id);
-    if (!mounted) return;
-    _showToast('已删除收藏');
+    try {
+      await ref.read(favoritesServiceProvider).remove(fav.id);
+      if (!mounted) return;
+      _showToast('已删除收藏');
+    } catch (_) {
+      if (!mounted) return;
+      _showToast('删除收藏失败，请稍后重试');
+    }
   }
 
   @override
@@ -140,7 +150,23 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
           Expanded(
             child: favoritesAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('读取收藏失败：$e')),
+              error: (_, _) => Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 28),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.error_outline,
+                        size: 44,
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                      const SizedBox(height: 12),
+                      const Text('收藏读取失败，请重启应用后重试'),
+                    ],
+                  ),
+                ),
+              ),
               data: (all) {
                 final filtered = filterFavorites(
                   all,

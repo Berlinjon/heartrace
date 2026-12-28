@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 
 import 'import_service.dart';
 import 'library_providers.dart';
@@ -30,24 +31,34 @@ class _ImportPageState extends ConsumerState<ImportPage> {
   }
 
   Future<File?> _pick(List<String> exts) async {
-    // 部分系统对自定义扩展名过滤支持不好，所以字幕用「任意文件」再自行校验。
-    final res = await FilePicker.pickFile(
-      type: exts == ImportService.audioExtensions
-          ? FileType.audio
-          : FileType.any,
-    );
-    final path = res?.path;
-    if (path == null) return null;
-    final ext = path.split('.').last.toLowerCase();
-    if (exts != ImportService.audioExtensions && !exts.contains(ext)) {
-      _toast('请选择 ${exts.join(' / ')} 格式的字幕文件');
+    try {
+      // 部分系统对自定义扩展名过滤支持不好，所以字幕用「任意文件」再自行校验。
+      final res = await FilePicker.pickFile(
+        type: exts == ImportService.audioExtensions
+            ? FileType.audio
+            : FileType.any,
+      );
+      final path = res?.path;
+      if (path == null) return null;
+      final rawExt = p.extension(path).toLowerCase();
+      final ext = rawExt.startsWith('.') ? rawExt.substring(1) : rawExt;
+      if (exts != ImportService.audioExtensions && !exts.contains(ext)) {
+        _toast('请选择 ${exts.join(' / ')} 格式的字幕文件');
+        return null;
+      }
+      return File(path);
+    } catch (_) {
+      _toast('无法打开文件选择器，请检查权限后重试');
       return null;
     }
-    return File(path);
   }
 
-  void _toast(String msg) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  void _toast(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(msg)));
+  }
 
   Future<void> _submit() async {
     final audio = _audio;
@@ -63,31 +74,48 @@ class _ImportPageState extends ConsumerState<ImportPage> {
         chineseSubtitle: _mode == _SubMode.separate ? _zh : null,
       );
       if (mounted) Navigator.of(context).pop();
-    } catch (e) {
+    } on ImportException catch (e) {
       if (mounted) {
         setState(() => _busy = false);
-        _toast('导入失败：$e');
+        _toast(e.message);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _busy = false);
+        _toast('导入失败，请确认文件完整可读后重试');
       }
     }
   }
 
-  String _name(File? f) => f == null ? '未选择' : f.path.split('/').last;
+  String _name(File? f) => f == null ? '未选择' : p.basename(f.path);
 
   Widget _pickerTile(
     String label,
     File? file,
     void Function(File) onPicked,
-    List<String> exts,
-  ) {
+    List<String> exts, {
+    VoidCallback? onClear,
+  }) {
     return ListTile(
       title: Text(label),
       subtitle: Text(_name(file)),
-      trailing: const Icon(Icons.folder_open),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (file != null && onClear != null)
+            IconButton(
+              tooltip: '清除已选文件',
+              icon: const Icon(Icons.close, size: 18),
+              onPressed: _busy ? null : onClear,
+            ),
+          const Icon(Icons.folder_open),
+        ],
+      ),
       onTap: _busy
           ? null
           : () async {
               final f = await _pick(exts);
-              if (f != null) setState(() => onPicked(f));
+              if (f != null && mounted) setState(() => onPicked(f));
             },
     );
   }
@@ -102,10 +130,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
           _pickerTile('音频文件（必选）', _audio, (f) {
             _audio = f;
             if (_titleCtl.text.isEmpty) {
-              _titleCtl.text = f.path
-                  .split('/')
-                  .last
-                  .replaceFirst(RegExp(r'\.[^.]+$'), '');
+              _titleCtl.text = p.basenameWithoutExtension(f.path);
             }
           }, ImportService.audioExtensions),
           TextField(
@@ -130,6 +155,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
               _both,
               (f) => _both = f,
               ImportService.subtitleExtensions,
+              onClear: () => setState(() => _both = null),
             ),
           if (_mode == _SubMode.separate) ...[
             _pickerTile(
@@ -137,12 +163,14 @@ class _ImportPageState extends ConsumerState<ImportPage> {
               _en,
               (f) => _en = f,
               ImportService.subtitleExtensions,
+              onClear: () => setState(() => _en = null),
             ),
             _pickerTile(
               '中文字幕',
               _zh,
               (f) => _zh = f,
               ImportService.subtitleExtensions,
+              onClear: () => setState(() => _zh = null),
             ),
           ],
           const SizedBox(height: 24),

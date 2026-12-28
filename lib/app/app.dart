@@ -1,10 +1,14 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/favorites/favorites_page.dart';
 import '../features/library/library_page.dart';
 import '../features/settings/settings_page.dart';
+import '../features/settings/settings_providers.dart';
 import 'app_shell.dart';
+
+const Color _kBrandSeedColor = Color(0xFF2E7D6B);
 
 final GoRouter _router = GoRouter(
   initialLocation: '/library',
@@ -35,16 +39,20 @@ final GoRouter _router = GoRouter(
   ],
 );
 
-class TingjianApp extends StatelessWidget {
+class TingjianApp extends ConsumerWidget {
   const TingjianApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final themeMode = ref.watch(appSettingsProvider.select((s) => s.themeMode));
     return MaterialApp.router(
       title: '听见',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorSchemeSeed: const Color(0xFF2E7D6B),
+      themeMode: themeMode,
+      theme: ThemeData(colorSchemeSeed: _kBrandSeedColor, useMaterial3: true),
+      darkTheme: ThemeData(
+        colorSchemeSeed: _kBrandSeedColor,
+        brightness: Brightness.dark,
         useMaterial3: true,
       ),
       routerConfig: _router,

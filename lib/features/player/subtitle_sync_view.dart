@@ -4,8 +4,10 @@ import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/settings/app_settings.dart';
 import '../../core/subtitle/subtitle_sync.dart';
 import '../favorites/favorite_utils.dart';
+import '../settings/settings_providers.dart';
 import 'player_providers.dart';
 
 /// 字幕同步列表：
@@ -43,6 +45,7 @@ class _SubtitleSyncViewState extends ConsumerState<SubtitleSyncView> {
   bool _autoFollow = true;
   int _lastActiveIndex = -1;
   int _programmaticScrollDepth = 0;
+  SubtitleFontSize? _lastFontSize;
 
   @override
   void didUpdateWidget(covariant SubtitleSyncView oldWidget) {
@@ -146,6 +149,14 @@ class _SubtitleSyncViewState extends ConsumerState<SubtitleSyncView> {
 
   @override
   Widget build(BuildContext context) {
+    final fontSize = ref.watch(
+      appSettingsProvider.select((s) => s.subtitleFontSize),
+    );
+    if (_lastFontSize != null && _lastFontSize != fontSize) {
+      _itemHeights.clear();
+    }
+    _lastFontSize = fontSize;
+
     final streamPos = ref.watch(playbackPositionStreamProvider).asData?.value;
     final fallbackPos = ref.watch(
       playerControllerProvider.select((s) => s.position),
@@ -185,6 +196,7 @@ class _SubtitleSyncViewState extends ConsumerState<SubtitleSyncView> {
                 child: _SubtitleCueTile(
                   cue: cue,
                   mode: widget.mode,
+                  fontScale: fontSize.scaleFactor,
                   isActive: isActive,
                   isFavorited: isFavorited,
                   onTap: () {
@@ -227,6 +239,7 @@ class _SubtitleCueTile extends StatelessWidget {
   const _SubtitleCueTile({
     required this.cue,
     required this.mode,
+    required this.fontScale,
     required this.isActive,
     required this.isFavorited,
     required this.onTap,
@@ -236,6 +249,7 @@ class _SubtitleCueTile extends StatelessWidget {
 
   final TimedSubtitle cue;
   final SubtitleDisplayMode mode;
+  final double fontScale;
   final bool isActive;
   final bool isFavorited;
   final VoidCallback onTap;
@@ -251,6 +265,10 @@ class _SubtitleCueTile extends StatelessWidget {
 
     final enText = cue.en.trim();
     final zhText = cue.zh.trim();
+    final baseEnSize = theme.textTheme.bodyLarge?.fontSize ?? 16.0;
+    final baseZhSize = theme.textTheme.bodyMedium?.fontSize ?? 14.0;
+    final enFontSize = baseEnSize * fontScale;
+    final zhFontSize = baseZhSize * fontScale;
 
     return Semantics(
       key: ValueKey('subtitle_cue_${cue.idx}'),
@@ -291,6 +309,7 @@ class _SubtitleCueTile extends StatelessWidget {
                           Text(
                             enText.isNotEmpty ? enText : '（本句无英文字幕）',
                             style: theme.textTheme.bodyLarge?.copyWith(
+                              fontSize: enFontSize,
                               fontWeight: isActive
                                   ? FontWeight.w600
                                   : FontWeight.w400,
@@ -310,6 +329,7 @@ class _SubtitleCueTile extends StatelessWidget {
                           Text(
                             zhText.isNotEmpty ? zhText : '（本句无中文字幕）',
                             style: theme.textTheme.bodyMedium?.copyWith(
+                              fontSize: zhFontSize,
                               fontWeight:
                                   isActive &&
                                       mode == SubtitleDisplayMode.chineseOnly

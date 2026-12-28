@@ -6,13 +6,16 @@ import 'app/app.dart';
 import 'core/audio/audio_engine.dart';
 import 'core/audio/playback_storage.dart';
 import 'core/audio/tingjian_audio_handler.dart';
+import 'core/settings/app_settings.dart';
 import 'features/player/player_providers.dart';
+import 'features/settings/settings_providers.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   final prefs = await SharedPreferences.getInstance();
   final storage = SharedPreferencesPlaybackStorage(prefs);
+  final settingsStorage = SharedPreferencesAppSettingsStorage(prefs);
 
   AudioEngine audioEngine;
   try {
@@ -26,6 +29,7 @@ Future<void> main() async {
       overrides: [
         audioEngineProvider.overrideWithValue(audioEngine),
         playbackStorageProvider.overrideWithValue(storage),
+        appSettingsStorageProvider.overrideWithValue(settingsStorage),
       ],
       child: const TingjianApp(),
     ),
