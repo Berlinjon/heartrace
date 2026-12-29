@@ -198,6 +198,7 @@ class _SubtitleSyncViewState extends ConsumerState<SubtitleSyncView> {
                   mode: widget.mode,
                   fontScale: fontSize.scaleFactor,
                   isActive: isActive,
+                  positionMs: effectivePos.inMilliseconds,
                   isFavorited: isFavorited,
                   onTap: () {
                     if (!_autoFollow) {
@@ -241,6 +242,7 @@ class _SubtitleCueTile extends StatelessWidget {
     required this.mode,
     required this.fontScale,
     required this.isActive,
+    required this.positionMs,
     required this.isFavorited,
     required this.onTap,
     this.onToggleFavorite,
@@ -251,10 +253,70 @@ class _SubtitleCueTile extends StatelessWidget {
   final SubtitleDisplayMode mode;
   final double fontScale;
   final bool isActive;
+  final int positionMs;
   final bool isFavorited;
   final VoidCallback onTap;
   final VoidCallback? onToggleFavorite;
   final VoidCallback? onCollectWord;
+
+  Widget _buildEnglishText({
+    required String enText,
+    required TextStyle? baseStyle,
+    required ColorScheme colors,
+  }) {
+    if (enText.isEmpty) {
+      return Text('（本句无英文字幕）', style: baseStyle);
+    }
+    if (!isActive) {
+      return Text(enText, style: baseStyle);
+    }
+    final activeWordIdx = findActiveWordIndex(cue, positionMs);
+    if (activeWordIdx < 0) {
+      return Text(enText, style: baseStyle);
+    }
+    final tokens = tokenizeSubtitleLine(enText);
+    var wordCursor = 0;
+    return Text.rich(
+      TextSpan(
+        children: [
+          for (final token in tokens)
+            if (!token.isWord)
+              TextSpan(text: token.text)
+            else
+              () {
+                final idx = wordCursor++;
+                if (idx == activeWordIdx) {
+                  return TextSpan(
+                    text: token.text,
+                    style: TextStyle(
+                      color: colors.primary,
+                      fontWeight: FontWeight.w700,
+                      backgroundColor: colors.primary.withValues(alpha: 0.18),
+                    ),
+                  );
+                }
+                if (idx < activeWordIdx) {
+                  return TextSpan(
+                    text: token.text,
+                    style: TextStyle(
+                      color: colors.onPrimaryContainer,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  );
+                }
+                return TextSpan(
+                  text: token.text,
+                  style: TextStyle(
+                    color: colors.onPrimaryContainer.withValues(alpha: 0.58),
+                    fontWeight: FontWeight.w500,
+                  ),
+                );
+              }(),
+        ],
+      ),
+      style: baseStyle,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -306,9 +368,9 @@ class _SubtitleCueTile extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         if (showEn)
-                          Text(
-                            enText.isNotEmpty ? enText : '（本句无英文字幕）',
-                            style: theme.textTheme.bodyLarge?.copyWith(
+                          _buildEnglishText(
+                            enText: enText,
+                            baseStyle: theme.textTheme.bodyLarge?.copyWith(
                               fontSize: enFontSize,
                               fontWeight: isActive
                                   ? FontWeight.w600
@@ -320,6 +382,7 @@ class _SubtitleCueTile extends StatelessWidget {
                                         : colors.onSurface),
                               height: 1.4,
                             ),
+                            colors: colors,
                           ),
                         if (showEn && showZh && zhText.isNotEmpty)
                           const SizedBox(height: 4),

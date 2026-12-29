@@ -1,0 +1,34 @@
+1
+00:00:00,250 --> 00:00:05,365
+We seldom notice how subtly modern interfaces compete for our fragmented attention.
+我们很少察觉，现代软件界面是多么不动声色地争夺着我们碎片化的注意力。
+
+2
+00:00:05,785 --> 00:00:11,968
+Every notification badge and autoplaying clip is calibrated to reward curiosity with minimal friction.
+每一个通知角标和自动播放的短视频，都经过精心调校，以最小的阻力迎合我们的好奇心。
+
+3
+00:00:12,388 --> 00:00:17,949
+Consequently, shallow responsiveness gradually crowds out the slower discipline of sustained thought.
+结果，浅层的即时反应逐渐挤占了需要慢下来培养的深度思考习惯。
+
+4
+00:00:18,369 --> 00:00:23,816
+Yet withdrawing entirely from digital tools is neither practical nor especially desirable.
+不过，完全抽离数字工具既不现实，也未必值得提倡。
+
+5
+00:00:24,236 --> 00:00:29,715
+What matters instead is cultivating deliberate friction around the habits that drain our focus.
+真正重要的，是在那些消耗专注力的习惯周围，有意识地设置一点阻力。
+
+6
+00:00:30,135 --> 00:00:36,151
+When we choose what deserves our scrutiny before opening a screen, technology resumes its proper place.
+当我们先决定什么值得深思、再点亮屏幕时，科技才会回归它应有的位置。
+
+7
+00:00:36,571 --> 00:00:42,582
+In an economy of endless noise, selective attention becomes a quiet form of intellectual autonomy.
+在这个充斥着无尽喧嚣的时代，有选择的专注力是一种安静的理性自主。

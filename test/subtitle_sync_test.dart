@@ -85,4 +85,43 @@ void main() {
       expect(SubtitleDisplayMode.hidden.showsChinese, isFalse);
     });
   });
+
+  group('word-level synced cursor', () {
+    test('tokenizeSubtitleLine preserves original text and marks words', () {
+      final tokens = tokenizeSubtitleLine('Hello, world!');
+      expect(tokens.map((t) => t.text).join(), 'Hello, world!');
+      expect(
+        tokens.where((t) => t.isWord).map((t) => t.text).toList(),
+        ['Hello,', 'world!'],
+      );
+      expect(tokenizeSubtitleLine('   '), isEmpty);
+    });
+
+    test('findActiveWordIndex estimates word position proportionally', () {
+      const cue = TimedSubtitle(
+        idx: 0,
+        startMs: 1000,
+        endMs: 5000,
+        en: 'I love practicing English.',
+      );
+      expect(findActiveWordIndex(cue, 500), -1);
+      expect(findActiveWordIndex(cue, 1000), 0);
+      expect(findActiveWordIndex(cue, 2200), 2);
+      expect(findActiveWordIndex(cue, 4999), 3);
+      expect(findActiveWordIndex(cue, 5000), 3);
+      expect(findActiveWordIndex(cue, 6000), 3);
+    });
+
+    test('findActiveWordIndex handles empty text and invalid time range', () {
+      const empty = TimedSubtitle(idx: 0, startMs: 1000, endMs: 3000, en: '');
+      const zeroDur = TimedSubtitle(
+        idx: 0,
+        startMs: 1000,
+        endMs: 1000,
+        en: 'Hello world',
+      );
+      expect(findActiveWordIndex(empty, 1500), -1);
+      expect(findActiveWordIndex(zeroDur, 1000), -1);
+    });
+  });
 }

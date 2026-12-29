@@ -80,3 +80,61 @@ int findActiveCueIndex(List<TimedSubtitle> cues, int positionMs) {
   }
   return result;
 }
+
+/// 字幕行拆分后的片段（单词或空白分隔符），保留原始文本以便精确还原渲染。
+class SubtitleToken {
+  const SubtitleToken({required this.text, required this.isWord});
+
+  final String text;
+  final bool isWord;
+}
+
+final RegExp _tokenPattern = RegExp(r'\S+|\s+');
+final RegExp _alnumPattern = RegExp(r'[A-Za-z0-9]');
+final RegExp _pausePunctPattern = RegExp(r'[,;:—–-]');
+
+/// 将英文句子按单词与空白拆分为 [SubtitleToken] 列表。
+///
+/// 纯空白或空字符串返回空列表；非空文本拼接所有 `token.text` 与原字符串完全一致。
+List<SubtitleToken> tokenizeSubtitleLine(String text) {
+  if (text.trim().isEmpty) return const [];
+  return [
+    for (final m in _tokenPattern.allMatches(text))
+      SubtitleToken(text: m.group(0)!, isWord: m.group(0)!.trim().isNotEmpty),
+  ];
+}
+
+double _wordWeight(String word) {
+  final letters = _alnumPattern.allMatches(word).length;
+  final base = (letters > 0 ? letters : 1).toDouble();
+  final hasPausePunct = _pausePunctPattern.hasMatch(word);
+  return hasPausePunct ? base + 1.5 : base;
+}
+
+/// 根据当前播放进度在 [cue] 时间区间内的占比及词长权重，估算当前朗读单词索引。
+///
+/// 返回的索引仅计入 `isWord == true` 的词（0-based）：
+/// - 文本无词、时间区间无效或早于 `cue.startMs` 返回 `-1`；
+/// - 到达或超过 `cue.endMs` 返回最后一个词的索引。
+int findActiveWordIndex(TimedSubtitle cue, int positionMs) {
+  if (cue.endMs <= cue.startMs || positionMs < cue.startMs) return -1;
+  final words = tokenizeSubtitleLine(cue.en)
+      .where((t) => t.isWord)
+      .map((t) => t.text)
+      .toList(growable: false);
+  if (words.isEmpty) return -1;
+  if (positionMs >= cue.endMs) return words.length - 1;
+
+  final weights = [for (final w in words) _wordWeight(w)];
+  final totalWeight = weights.fold<double>(0, (sum, w) => sum + w);
+  final progress =
+      ((positionMs - cue.startMs) / (cue.endMs - cue.startMs)).clamp(0.0, 1.0);
+  final target = progress * totalWeight;
+
+  var cumulative = 0.0;
+  for (var i = 0; i < weights.length; i++) {
+    cumulative += weights[i];
+    if (target < cumulative) return i;
+  }
+  return words.length - 1;
+}
