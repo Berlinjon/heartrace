@@ -6,8 +6,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/audio/audio_models.dart';
+import '../../core/stats/study_stats.dart';
+import '../favorites/favorites_providers.dart';
 import '../player/player_page.dart';
 import '../player/player_providers.dart';
+import '../stats/study_stats_providers.dart';
 import 'builtin_materials_page.dart';
 import 'import_page.dart';
 import 'library_providers.dart';
@@ -55,6 +58,9 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
   @override
   Widget build(BuildContext context) {
     final media = ref.watch(mediaListProvider);
+    final stats = ref.watch(studyStatsProvider);
+    final favoritesCount =
+        ref.watch(favoritesListProvider).asData?.value.length ?? 0;
     final activeMediaId = ref.watch(
       playerControllerProvider.select((s) => s.currentTrack?.mediaId),
     );
@@ -96,7 +102,17 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                 onLoadSample: () => unawaited(_loadSampleMaterial()),
                 onBrowseBuiltin: _openBuiltinMaterials,
               )
-            : ListView.separated(
+            : Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                    child: _StudyStatsCard(
+                      stats: stats,
+                      favoritesCount: favoritesCount,
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView.separated(
                 itemCount: items.length,
                 separatorBuilder: (_, _) => const Divider(height: 1),
                 itemBuilder: (context, i) {
@@ -197,6 +213,9 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                   );
                 },
               ),
+                  ),
+                ],
+              ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(Icons.add),
@@ -204,6 +223,109 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
         onPressed: () => Navigator.of(context)
             .push(MaterialPageRoute<void>(builder: (_) => const ImportPage())),
       ),
+    );
+  }
+}
+
+class _StudyStatsCard extends StatelessWidget {
+  const _StudyStatsCard({required this.stats, required this.favoritesCount});
+
+  final StudyStats stats;
+  final int favoritesCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final todayLabel = formatStudyDuration(stats.effectiveTodaySeconds());
+    final streak = stats.effectiveStreakDays();
+
+    return Container(
+      key: const ValueKey('study_stats_card'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _StatCell(
+              label: '今日已听',
+              value: todayLabel,
+              colors: colors,
+              theme: theme,
+            ),
+          ),
+          Container(
+            width: 1,
+            height: 24,
+            color: colors.outlineVariant.withValues(alpha: 0.6),
+          ),
+          Expanded(
+            child: _StatCell(
+              label: '连续练习',
+              value: '$streak 天',
+              colors: colors,
+              theme: theme,
+            ),
+          ),
+          Container(
+            width: 1,
+            height: 24,
+            color: colors.outlineVariant.withValues(alpha: 0.6),
+          ),
+          Expanded(
+            child: _StatCell(
+              label: '累计收藏',
+              value: '$favoritesCount 条',
+              colors: colors,
+              theme: theme,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatCell extends StatelessWidget {
+  const _StatCell({
+    required this.label,
+    required this.value,
+    required this.colors,
+    required this.theme,
+  });
+
+  final String label;
+  final String value;
+  final ColorScheme colors;
+  final ThemeData theme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          value,
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+            color: colors.primary,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+      ],
     );
   }
 }

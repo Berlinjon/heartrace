@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/audio/audio_engine.dart';
 import '../../core/audio/audio_models.dart';
 import '../../core/audio/playback_storage.dart';
+import '../../core/stats/study_stats.dart';
 import '../../core/subtitle/subtitle_sync.dart';
+import '../stats/study_stats_providers.dart';
 import 'player_providers.dart';
 import 'player_state.dart';
 
@@ -20,6 +22,7 @@ class PlayerController extends Notifier<PlayerState> {
 
   late AudioEngine _engine;
   late PlaybackStorage _storage;
+  late StudyStatsStorage _statsStorage;
   late StreamController<Duration> _positionController;
   StreamSubscription<AudioEngineSnapshot>? _snapshotSub;
   StreamSubscription<Duration>? _positionSub;
@@ -38,6 +41,7 @@ class PlayerController extends Notifier<PlayerState> {
   int _lastPausedCueIdx = -1;
   Timer? _sentencePauseTimer;
   Timer? _sleepTimer;
+  DateTime? _playingSince;
 
   /// 稳定的高频实时进度广播流：切歌期间不断开，供 M3 字幕同步高亮订阅。
   Stream<Duration> get positionStream => _positionController.stream;
@@ -47,6 +51,37 @@ class PlayerController extends Notifier<PlayerState> {
     _latestPosition = next.position;
     _latestStatus = next.status;
     state = next;
+  }
+
+  void _flushStudyTime({
+    bool keepTracking = false,
+    int minSeconds = 1,
+    bool inDispose = false,
+  }) {
+    final since = _playingSince;
+    if (since == null) return;
+    final now = DateTime.now();
+    final elapsedSec = now.difference(since).inSeconds;
+    if (elapsedSec >= minSeconds) {
+      // 单次上报上限 120 秒，避免系统休眠导致时长异常暴涨。
+      final clamped = elapsedSec > 120 ? 120 : elapsedSec;
+      _playingSince = keepTracking ? now : null;
+      if (inDispose) {
+        final next = _statsStorage.loadSync().addListeningSeconds(
+          clamped,
+          now: now,
+        );
+        unawaited(_statsStorage.save(next));
+      } else if (!_disposed) {
+        unawaited(
+          ref
+              .read(studyStatsProvider.notifier)
+              .recordListeningSeconds(clamped, now: now),
+        );
+      }
+    } else if (!keepTracking) {
+      _playingSince = null;
+    }
   }
 
   void _cancelSentencePause({bool updateState = true}) {
@@ -86,6 +121,7 @@ class PlayerController extends Notifier<PlayerState> {
   PlayerState build() {
     _engine = ref.watch(audioEngineProvider);
     _storage = ref.watch(playbackStorageProvider);
+    _statsStorage = ref.watch(studyStatsStorageProvider);
     _positionController = StreamController<Duration>.broadcast();
     _disposed = false;
 
@@ -93,6 +129,7 @@ class PlayerController extends Notifier<PlayerState> {
     _positionSub = _engine.positionStream.listen(_handlePositionTick);
 
     ref.onDispose(() {
+      _flushStudyTime(keepTracking: false, inDispose: true);
       _disposed = true;
       _cancelSentencePause(updateState: false);
       _cancelSleepTimer(updateState: false);
@@ -121,6 +158,12 @@ class PlayerController extends Notifier<PlayerState> {
   void _handleSnapshot(AudioEngineSnapshot snap) {
     if (_disposed) return;
     final previousStatus = state.status;
+    final wasPlaying = state.playing;
+    if (snap.playing && !wasPlaying) {
+      _playingSince ??= DateTime.now();
+    } else if (!snap.playing && wasPlaying) {
+      _flushStudyTime(keepTracking: false);
+    }
     _setState(
       state.copyWith(
         status: snap.status,
@@ -135,6 +178,7 @@ class PlayerController extends Notifier<PlayerState> {
 
     if (snap.status == PlaybackStatus.completed &&
         previousStatus != PlaybackStatus.completed) {
+      _flushStudyTime(keepTracking: false);
       _cancelSentencePause();
       if (state.sleepTimerPreset == SleepTimerPreset.endOfTrack) {
         _cancelSleepTimer();
@@ -167,6 +211,8 @@ class PlayerController extends Notifier<PlayerState> {
 
     final track = state.currentTrack;
     if (track != null && state.playing) {
+      _playingSince ??= DateTime.now();
+      _flushStudyTime(keepTracking: true, minSeconds: 5);
       final shouldSave =
           _lastSavedMediaId != track.mediaId ||
           (pos.inMilliseconds - _lastSavedPosMs).abs() >=

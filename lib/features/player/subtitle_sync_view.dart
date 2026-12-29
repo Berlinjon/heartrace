@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,7 +15,7 @@ import 'player_providers.dart';
 /// - 订阅 M2 的实时进度流，用二分查找定位当前句并自动滚动至视口舒适区域；
 /// - 用户手动上下滑动时自动暂停跟随（不与用户抢屏幕），并浮出「回到当前句」按钮；
 /// - 点击任意一句立即跳转播放并恢复自动跟随；
-/// - 支持行内星标收藏/取消难句，以及点击收词按钮或长按字幕点选单词收藏生词。
+/// - 支持行内星标收藏/取消难句，点击当前句英文单词快速收藏生词，以及长按字幕选词收藏。
 class SubtitleSyncView extends ConsumerStatefulWidget {
   const SubtitleSyncView({
     super.key,
@@ -26,6 +27,7 @@ class SubtitleSyncView extends ConsumerStatefulWidget {
     this.favoritedStartMs = const {},
     this.onToggleSentenceFavorite,
     this.onCollectWord,
+    this.onWordTap,
   });
 
   final List<TimedSubtitle> cues;
@@ -36,6 +38,7 @@ class SubtitleSyncView extends ConsumerStatefulWidget {
   final Set<int> favoritedStartMs;
   final ValueChanged<TimedSubtitle>? onToggleSentenceFavorite;
   final ValueChanged<TimedSubtitle>? onCollectWord;
+  final void Function(TimedSubtitle cue, String word)? onWordTap;
 
   @override
   ConsumerState<SubtitleSyncView> createState() => _SubtitleSyncViewState();
@@ -237,6 +240,9 @@ class _SubtitleSyncViewState extends ConsumerState<SubtitleSyncView> {
                       widget.onCollectWord == null || !hasEnglishWords
                       ? null
                       : () => widget.onCollectWord!(cue),
+                  onWordTap: widget.onWordTap == null || !hasEnglishWords
+                      ? null
+                      : (word) => widget.onWordTap!(cue, word),
                 ),
               );
             },
@@ -273,6 +279,7 @@ class _SubtitleCueTile extends StatelessWidget {
     this.onToggleRevealChinese,
     this.onToggleFavorite,
     this.onCollectWord,
+    this.onWordTap,
   });
 
   final TimedSubtitle cue;
@@ -286,6 +293,7 @@ class _SubtitleCueTile extends StatelessWidget {
   final VoidCallback? onToggleRevealChinese;
   final VoidCallback? onToggleFavorite;
   final VoidCallback? onCollectWord;
+  final ValueChanged<String>? onWordTap;
 
   Widget _buildEnglishText({
     required String enText,
@@ -299,50 +307,15 @@ class _SubtitleCueTile extends StatelessWidget {
       return Text(enText, style: baseStyle);
     }
     final activeWordIdx = findActiveWordIndex(cue, positionMs);
-    if (activeWordIdx < 0) {
+    if (activeWordIdx < 0 && onWordTap == null) {
       return Text(enText, style: baseStyle);
     }
-    final tokens = tokenizeSubtitleLine(enText);
-    var wordCursor = 0;
-    return Text.rich(
-      TextSpan(
-        children: [
-          for (final token in tokens)
-            if (!token.isWord)
-              TextSpan(text: token.text)
-            else
-              () {
-                final idx = wordCursor++;
-                if (idx == activeWordIdx) {
-                  return TextSpan(
-                    text: token.text,
-                    style: TextStyle(
-                      color: colors.primary,
-                      fontWeight: FontWeight.w700,
-                      backgroundColor: colors.primary.withValues(alpha: 0.18),
-                    ),
-                  );
-                }
-                if (idx < activeWordIdx) {
-                  return TextSpan(
-                    text: token.text,
-                    style: TextStyle(
-                      color: colors.onPrimaryContainer,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  );
-                }
-                return TextSpan(
-                  text: token.text,
-                  style: TextStyle(
-                    color: colors.onPrimaryContainer.withValues(alpha: 0.58),
-                    fontWeight: FontWeight.w500,
-                  ),
-                );
-              }(),
-        ],
-      ),
-      style: baseStyle,
+    return _ActiveEnglishText(
+      enText: enText,
+      activeWordIdx: activeWordIdx,
+      baseStyle: baseStyle,
+      colors: colors,
+      onWordTap: onWordTap,
     );
   }
 
@@ -540,6 +513,128 @@ class _SubtitleCueTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 当前激活句的英文渲染：支持逐词同步光标高亮，并允许轻点任意英文单词直接唤起生词卡片。
+class _ActiveEnglishText extends StatefulWidget {
+  const _ActiveEnglishText({
+    required this.enText,
+    required this.activeWordIdx,
+    required this.baseStyle,
+    required this.colors,
+    this.onWordTap,
+  });
+
+  final String enText;
+  final int activeWordIdx;
+  final TextStyle? baseStyle;
+  final ColorScheme colors;
+  final ValueChanged<String>? onWordTap;
+
+  @override
+  State<_ActiveEnglishText> createState() => _ActiveEnglishTextState();
+}
+
+class _ActiveEnglishTextState extends State<_ActiveEnglishText> {
+  late List<SubtitleToken> _tokens;
+  final List<TapGestureRecognizer?> _recognizers = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _rebuildRecognizers();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ActiveEnglishText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.enText != widget.enText ||
+        (oldWidget.onWordTap == null) != (widget.onWordTap == null)) {
+      _disposeRecognizers();
+      _rebuildRecognizers();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposeRecognizers();
+    super.dispose();
+  }
+
+  void _disposeRecognizers() {
+    for (final r in _recognizers) {
+      r?.dispose();
+    }
+    _recognizers.clear();
+  }
+
+  void _rebuildRecognizers() {
+    _tokens = tokenizeSubtitleLine(widget.enText);
+    _recognizers.clear();
+    for (final token in _tokens) {
+      if (!token.isWord || widget.onWordTap == null) {
+        _recognizers.add(null);
+        continue;
+      }
+      final extracted = extractEnglishWords(token.text);
+      if (extracted.isEmpty) {
+        _recognizers.add(null);
+        continue;
+      }
+      final word = extracted.first;
+      _recognizers.add(
+        TapGestureRecognizer()..onTap = () => widget.onWordTap?.call(word),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = widget.colors;
+    final activeWordIdx = widget.activeWordIdx;
+    var wordCursor = 0;
+
+    return Text.rich(
+      TextSpan(
+        children: [
+          for (var i = 0; i < _tokens.length; i++)
+            if (!_tokens[i].isWord)
+              TextSpan(text: _tokens[i].text)
+            else
+              () {
+                final idx = wordCursor++;
+                final recognizer = _recognizers[i];
+                TextStyle? spanStyle;
+                if (activeWordIdx >= 0) {
+                  if (idx == activeWordIdx) {
+                    spanStyle = TextStyle(
+                      color: colors.primary,
+                      fontWeight: FontWeight.w700,
+                      backgroundColor: colors.primary.withValues(alpha: 0.18),
+                    );
+                  } else if (idx < activeWordIdx) {
+                    spanStyle = TextStyle(
+                      color: colors.onPrimaryContainer,
+                      fontWeight: FontWeight.w600,
+                    );
+                  } else {
+                    spanStyle = TextStyle(
+                      color: colors.onPrimaryContainer.withValues(alpha: 0.58),
+                      fontWeight: FontWeight.w500,
+                    );
+                  }
+                }
+                return TextSpan(
+                  text: _tokens[i].text,
+                  style: spanStyle,
+                  recognizer: recognizer,
+                );
+              }(),
+        ],
+      ),
+      style: widget.baseStyle,
     );
   }
 }

@@ -104,13 +104,15 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
 
   Future<void> _showWordCollectSheet(
     PlaybackTrack track,
-    TimedSubtitle cue,
-  ) async {
+    TimedSubtitle cue, {
+    String? initialWord,
+  }) async {
     final savedWord = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => _WordCollectSheet(track: track, cue: cue),
+      builder: (_) =>
+          _WordCollectSheet(track: track, cue: cue, initialWord: initialWord),
     );
     if (!mounted || savedWord == null) return;
     ScaffoldMessenger.of(context)
@@ -288,6 +290,13 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                                 onCollectWord: (cue) => unawaited(
                                   _showWordCollectSheet(track, cue),
                                 ),
+                                onWordTap: (cue, word) => unawaited(
+                                  _showWordCollectSheet(
+                                    track,
+                                    cue,
+                                    initialWord: word,
+                                  ),
+                                ),
                               ),
                             ),
                           ],
@@ -336,6 +345,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                     enabled: maxMs > 0 && !state.isLoading,
                     loopRange: state.loopRange,
                     abStart: state.abStart,
+                    favoritedStartMs: favoritedStartMs,
+                    subtitleOffsetMs: state.subtitleOffsetMs,
                     onChangeStart: (v) => setState(() => _draggingMs = v),
                     onChanged: (v) => setState(() => _draggingMs = v),
                     onChangeEnd: (v) {
@@ -754,6 +765,8 @@ class _ProgressSection extends StatelessWidget {
     required this.enabled,
     required this.loopRange,
     required this.abStart,
+    required this.favoritedStartMs,
+    required this.subtitleOffsetMs,
     required this.onChangeStart,
     required this.onChanged,
     required this.onChangeEnd,
@@ -766,6 +779,8 @@ class _ProgressSection extends StatelessWidget {
   final bool enabled;
   final LoopRange? loopRange;
   final Duration? abStart;
+  final Set<int> favoritedStartMs;
+  final int subtitleOffsetMs;
   final ValueChanged<double> onChangeStart;
   final ValueChanged<double> onChanged;
   final ValueChanged<double> onChangeEnd;
@@ -778,8 +793,9 @@ class _ProgressSection extends StatelessWidget {
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     final totalMs = duration.inMilliseconds;
-    final showRangeIndicator =
-        totalMs > 0 && (loopRange != null || abStart != null);
+    final hasRange = loopRange != null || abStart != null;
+    final showTimelineBar =
+        totalMs > 0 && (hasRange || favoritedStartMs.isNotEmpty);
 
     return Column(
       children: [
@@ -796,9 +812,11 @@ class _ProgressSection extends StatelessWidget {
             onChangeEnd: enabled ? onChangeEnd : null,
           ),
         ),
-        if (showRangeIndicator)
+        if (showTimelineBar)
           Padding(
-            key: const ValueKey('ab_range_indicator'),
+            key: hasRange
+                ? const ValueKey('ab_range_indicator')
+                : const ValueKey('favorite_markers_bar'),
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -854,6 +872,27 @@ class _ProgressSection extends StatelessWidget {
                             decoration: BoxDecoration(
                               color: colors.tertiary,
                               borderRadius: BorderRadius.circular(3),
+                            ),
+                          ),
+                        ),
+                      for (final startMs in favoritedStartMs)
+                        Positioned(
+                          key: ValueKey('fav_marker_$startMs'),
+                          left:
+                              (((startMs + subtitleOffsetMs) / totalMs).clamp(
+                                            0.0,
+                                            1.0,
+                                          ) *
+                                          width -
+                                      3)
+                                  .clamp(0.0, (width - 6).clamp(0.0, width)),
+                          top: 0,
+                          bottom: 0,
+                          width: 6,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: colors.tertiary,
+                              shape: BoxShape.circle,
                             ),
                           ),
                         ),
@@ -1021,10 +1060,15 @@ class _SpeedPickerSheet extends ConsumerWidget {
 }
 
 class _WordCollectSheet extends ConsumerStatefulWidget {
-  const _WordCollectSheet({required this.track, required this.cue});
+  const _WordCollectSheet({
+    required this.track,
+    required this.cue,
+    this.initialWord,
+  });
 
   final PlaybackTrack track;
   final TimedSubtitle cue;
+  final String? initialWord;
 
   @override
   ConsumerState<_WordCollectSheet> createState() => _WordCollectSheetState();
@@ -1040,6 +1084,17 @@ class _WordCollectSheetState extends ConsumerState<_WordCollectSheet> {
   void initState() {
     super.initState();
     _words = extractEnglishWords(widget.cue.en);
+    final initial = widget.initialWord?.trim();
+    if (initial != null && initial.isNotEmpty) {
+      final lower = initial.toLowerCase();
+      for (final w in _words) {
+        if (w.toLowerCase() == lower) {
+          _selectedWord = w;
+          break;
+        }
+      }
+      _selectedWord ??= initial;
+    }
   }
 
   @override
