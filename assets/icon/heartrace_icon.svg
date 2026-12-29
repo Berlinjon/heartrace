@@ -1,28 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108">
-  <title>HearTrace Android adaptive icon foreground</title>
-  <desc>Transparent 108 by 108 layer. The centered 72 by 72 viewport matches the proportions of the full square icon.</desc>
   <defs>
     <linearGradient id="gold" x2="0%" y2="100%">
-      <stop stop-color="#FFE19A"/>
-      <stop offset="1" stop-color="#F6BB57"/>
+      <stop stop-color="#F5A623"/>
+      <stop offset="100%" stop-color="#D97B07"/>
     </linearGradient>
     <linearGradient id="cyan" x2="0%" y2="100%">
-      <stop stop-color="#2CDCE1"/>
-      <stop offset="1" stop-color="#19AEBB"/>
+      <stop stop-color="#08B8C4"/>
+      <stop offset="100%" stop-color="#058E9E"/>
     </linearGradient>
     <linearGradient id="blue" x2="0%" y2="100%">
-      <stop stop-color="#4D6A94"/>
-      <stop offset="1" stop-color="#405B83"/>
+      <stop stop-color="#233C6B"/>
+      <stop offset="100%" stop-color="#182A4F"/>
     </linearGradient>
   </defs>
-  <g transform="translate(18 18) scale(.0703125)">
-    <circle cx="512" cy="329" r="38.5" fill="none" stroke="url(#gold)" stroke-width="6.5"/>
+  <g transform="translate(54 55) scale(0.102) translate(-512 -504)">
+    <circle cx="512" cy="316" r="42" fill="none" stroke="url(#gold)" stroke-width="17"/>
     <g fill="url(#blue)">
-      <path d="M343 484c10 0 16 6 16 15v133c0 10-6 16-16 16-24 0-44-28-44-56v-52c0-28 20-56 44-56Z"/>
-      <path d="M681 484c-10 0-16 6-16 15v133c0 10 6 16 16 16 24 0 44-28 44-56v-52c0-28-20-56-44-56Z"/>
-      <rect x="416" y="467" width="37" height="207" rx="18.5"/>
-      <rect x="571" y="467" width="37" height="207" rx="18.5"/>
+      <path d="M340 480c10 0 17 6 17 16v136c0 10-7 16-17 16-25 0-46-29-46-58v-52c0-29 21-58 46-58Z"/>
+      <path d="M684 480c-10 0-17 6-17 16v136c0 10 7 16 17 16 25 0 46-29 46-58v-52c0-29-21-58-46-58Z"/>
+      <rect x="412" y="460" width="42" height="214" rx="21"/>
+      <rect x="570" y="460" width="42" height="214" rx="21"/>
     </g>
-    <rect x="494" y="424" width="36" height="293" rx="18" fill="url(#cyan)"/>
+    <rect x="490" y="416" width="44" height="302" rx="22" fill="url(#cyan)"/>
   </g>
 </svg>
