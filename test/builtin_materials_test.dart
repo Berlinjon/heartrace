@@ -29,10 +29,14 @@ void main() {
   group('BuiltinMaterial catalog', () {
     test('defines 6 CEFR levels A1-C2 with unique IDs and 7 cues each', () {
       expect(kBuiltinMaterials.length, 6);
-      expect(
-        kBuiltinMaterials.map((m) => m.level).toList(),
-        ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'],
-      );
+      expect(kBuiltinMaterials.map((m) => m.level).toList(), [
+        'A1',
+        'A2',
+        'B1',
+        'B2',
+        'C1',
+        'C2',
+      ]);
       expect(kBuiltinMaterials.map((m) => m.id).toSet().length, 6);
       for (final m in kBuiltinMaterials) {
         expect(m.title.trim(), isNotEmpty);
@@ -108,69 +112,79 @@ void main() {
       }
     });
 
-    test('install cleans up directory and inserts nothing on missing asset',
-        () async {
-      final a1 = kBuiltinMaterials.first;
-      final service = BuiltinMaterialsService(
-        db: db,
-        docsDir: docsDir,
-        bundle: _FakeBundle({}),
-      );
+    test(
+      'install cleans up directory and inserts nothing on missing asset',
+      () async {
+        final a1 = kBuiltinMaterials.first;
+        final service = BuiltinMaterialsService(
+          db: db,
+          docsDir: docsDir,
+          bundle: _FakeBundle({}),
+        );
 
-      await expectLater(service.install(a1), throwsA(isA<FlutterError>()));
-      expect(await db.watchMedia().first, isEmpty);
-      final mediaDir = Directory(p.join(docsDir.path, 'media'));
-      if (mediaDir.existsSync()) {
-        expect(mediaDir.listSync(), isEmpty);
-      }
-    });
+        await expectLater(service.install(a1), throwsA(isA<FlutterError>()));
+        expect(await db.watchMedia().first, isEmpty);
+        final mediaDir = Directory(p.join(docsDir.path, 'media'));
+        if (mediaDir.existsSync()) {
+          expect(mediaDir.listSync(), isEmpty);
+        }
+      },
+    );
 
-    test('install cleans up directory and throws when SRT has 0 cues',
-        () async {
-      final a1 = kBuiltinMaterials.first;
-      final service = BuiltinMaterialsService(
-        db: db,
-        docsDir: docsDir,
-        bundle: _FakeBundle({
-          a1.audioAsset: ByteData.sublistView(Uint8List.fromList([1, 2, 3, 4])),
-          a1.subtitleAsset: ByteData.sublistView(Uint8List.fromList('   '.codeUnits)),
-        }),
-      );
+    test(
+      'install cleans up directory and throws when SRT has 0 cues',
+      () async {
+        final a1 = kBuiltinMaterials.first;
+        final service = BuiltinMaterialsService(
+          db: db,
+          docsDir: docsDir,
+          bundle: _FakeBundle({
+            a1.audioAsset: ByteData.sublistView(
+              Uint8List.fromList([1, 2, 3, 4]),
+            ),
+            a1.subtitleAsset: ByteData.sublistView(
+              Uint8List.fromList('   '.codeUnits),
+            ),
+          }),
+        );
 
-      await expectLater(service.install(a1), throwsA(isA<StateError>()));
-      expect(await db.watchMedia().first, isEmpty);
-      final mediaDir = Directory(p.join(docsDir.path, 'media'));
-      if (mediaDir.existsSync()) {
-        expect(mediaDir.listSync(), isEmpty);
-      }
-    });
+        await expectLater(service.install(a1), throwsA(isA<StateError>()));
+        expect(await db.watchMedia().first, isEmpty);
+        final mediaDir = Directory(p.join(docsDir.path, 'media'));
+        if (mediaDir.existsSync()) {
+          expect(mediaDir.listSync(), isEmpty);
+        }
+      },
+    );
 
-    test('installAll skips already installed and allows reinstall after delete',
-        () async {
-      final service = BuiltinMaterialsService(db: db, docsDir: docsDir);
-      final a1 = kBuiltinMaterials.first;
+    test(
+      'installAll skips already installed and allows reinstall after delete',
+      () async {
+        final service = BuiltinMaterialsService(db: db, docsDir: docsDir);
+        final a1 = kBuiltinMaterials.first;
 
-      await service.install(a1);
-      final existing = await db.watchMedia().first;
-      expect(existing.length, 1);
+        await service.install(a1);
+        final existing = await db.watchMedia().first;
+        expect(existing.length, 1);
 
-      final added = await service.installAll(existing);
-      expect(added, 5);
+        final added = await service.installAll(existing);
+        expect(added, 5);
 
-      final allItems = await db.watchMedia().first;
-      expect(allItems.length, 6);
+        final allItems = await db.watchMedia().first;
+        expect(allItems.length, 6);
 
-      // Delete one item and verify it can be re-added alone.
-      final target = allItems.firstWhere(
-        (m) => m.audioRelPath.contains('builtin_${a1.id}_'),
-      );
-      await db.deleteMedia(target.id);
-      final afterDelete = await db.watchMedia().first;
-      expect(service.isInstalled(a1, afterDelete), isFalse);
+        // Delete one item and verify it can be re-added alone.
+        final target = allItems.firstWhere(
+          (m) => m.audioRelPath.contains('builtin_${a1.id}_'),
+        );
+        await db.deleteMedia(target.id);
+        final afterDelete = await db.watchMedia().first;
+        expect(service.isInstalled(a1, afterDelete), isFalse);
 
-      final readded = await service.installAll(afterDelete);
-      expect(readded, 1);
-      expect((await db.watchMedia().first).length, 6);
-    });
+        final readded = await service.installAll(afterDelete);
+        expect(readded, 1);
+        expect((await db.watchMedia().first).length, 6);
+      },
+    );
   });
 }

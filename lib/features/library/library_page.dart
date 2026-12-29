@@ -6,11 +6,50 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/audio/audio_models.dart';
+import '../../core/database/app_database.dart';
+import '../../core/stats/study_stats.dart';
+import '../favorites/favorites_providers.dart';
 import '../player/player_page.dart';
 import '../player/player_providers.dart';
+import '../stats/study_stats_providers.dart';
 import 'builtin_materials_page.dart';
 import 'import_page.dart';
 import 'library_providers.dart';
+
+/// 资料库顶部轻分类筛选。
+enum LibraryFilter {
+  all('全部'),
+  builtin('内置'),
+  imported('导入'),
+  recent('最近播放');
+
+  const LibraryFilter(this.label);
+
+  final String label;
+}
+
+/// 判断一条资料是否属于内置/示例素材。
+bool isBuiltinLibraryItem(MediaItem item) =>
+    item.audioRelPath.contains('builtin_') ||
+    item.audioRelPath.contains('sample_');
+
+/// 按筛选标签过滤资料列表；「最近播放」按最近播放时间倒序排列。
+List<MediaItem> filterLibraryItems(
+  List<MediaItem> items,
+  LibraryFilter filter,
+  Map<int, int> lastPlayedMs,
+) {
+  return switch (filter) {
+    LibraryFilter.all => items,
+    LibraryFilter.builtin => items.where(isBuiltinLibraryItem).toList(),
+    LibraryFilter.imported =>
+      items.where((m) => !isBuiltinLibraryItem(m)).toList(),
+    LibraryFilter.recent =>
+      items.where((m) => (lastPlayedMs[m.id] ?? 0) > 0).toList()..sort(
+        (a, b) => (lastPlayedMs[b.id] ?? 0).compareTo(lastPlayedMs[a.id] ?? 0),
+      ),
+  };
+}
 
 class LibraryPage extends ConsumerStatefulWidget {
   const LibraryPage({super.key});
@@ -21,6 +60,7 @@ class LibraryPage extends ConsumerStatefulWidget {
 
 class _LibraryPageState extends ConsumerState<LibraryPage> {
   bool _loadingSample = false;
+  LibraryFilter _filter = LibraryFilter.all;
 
   void _showToast(String message) {
     ScaffoldMessenger.of(context)
@@ -55,6 +95,12 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
   @override
   Widget build(BuildContext context) {
     final media = ref.watch(mediaListProvider);
+    final stats = ref.watch(studyStatsProvider);
+    final favoritesCount =
+        ref.watch(favoritesListProvider).asData?.value.length ?? 0;
+    final lastPlayedMs =
+        ref.watch(recentPlayedTimestampsProvider).asData?.value ??
+        const <int, int>{};
     final activeMediaId = ref.watch(
       playerControllerProvider.select((s) => s.currentTrack?.mediaId),
     );
@@ -90,113 +136,167 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
             ),
           ),
         ),
-        data: (items) => items.isEmpty
-            ? _EmptyLibraryView(
-                loadingSample: _loadingSample,
-                onLoadSample: () => unawaited(_loadSampleMaterial()),
-                onBrowseBuiltin: _openBuiltinMaterials,
-              )
-            : ListView.separated(
-                itemCount: items.length,
-                separatorBuilder: (_, _) => const Divider(height: 1),
-                itemBuilder: (context, i) {
-                  final m = items[i];
-                  final isCurrent = activeMediaId == m.id;
-                  return Dismissible(
-                    key: ValueKey(m.id),
-                    direction: DismissDirection.endToStart,
-                    background: Container(
-                      color: colors.errorContainer,
-                      alignment: Alignment.centerRight,
-                      padding: const EdgeInsets.only(right: 24),
-                      child: const Icon(Icons.delete),
-                    ),
-                    confirmDismiss: (_) async =>
-                        await showDialog<bool>(
-                          context: context,
-                          builder: (ctx) => AlertDialog(
-                            title: const Text('删除这条资料？'),
-                            content: Text('「${m.title}」及其字幕会从本机删除。'),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(ctx, false),
-                                child: const Text('取消'),
+        data: (items) {
+          if (items.isEmpty) {
+            return _EmptyLibraryView(
+              loadingSample: _loadingSample,
+              onLoadSample: () => unawaited(_loadSampleMaterial()),
+              onBrowseBuiltin: _openBuiltinMaterials,
+            );
+          }
+          final filtered = filterLibraryItems(items, _filter, lastPlayedMs);
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                child: _StudyStatsCard(
+                  stats: stats,
+                  favoritesCount: favoritesCount,
+                ),
+              ),
+              SizedBox(
+                height: 44,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  children: [
+                    for (final f in LibraryFilter.values)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          key: ValueKey('library_filter_${f.name}'),
+                          label: Text(f.label),
+                          selected: _filter == f,
+                          showCheckmark: false,
+                          visualDensity: VisualDensity.compact,
+                          onSelected: (_) => setState(() => _filter = f),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: filtered.isEmpty
+                    ? Center(
+                        child: Text(
+                          _filter == LibraryFilter.recent
+                              ? '还没有最近播放记录'
+                              : '当前分类下暂无音频',
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: colors.onSurfaceVariant),
+                        ),
+                      )
+                    : ListView.separated(
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (context, i) {
+                          final m = filtered[i];
+                          final isCurrent = activeMediaId == m.id;
+                          return Dismissible(
+                            key: ValueKey(m.id),
+                            direction: DismissDirection.endToStart,
+                            background: Container(
+                              color: colors.errorContainer,
+                              alignment: Alignment.centerRight,
+                              padding: const EdgeInsets.only(right: 24),
+                              child: const Icon(Icons.delete),
+                            ),
+                            confirmDismiss: (_) async =>
+                                await showDialog<bool>(
+                                  context: context,
+                                  builder: (ctx) => AlertDialog(
+                                    title: const Text('删除这条资料？'),
+                                    content: Text('「${m.title}」及其字幕会从本机删除。'),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(ctx, false),
+                                        child: const Text('取消'),
+                                      ),
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(ctx, true),
+                                        child: const Text('删除'),
+                                      ),
+                                    ],
+                                  ),
+                                ) ??
+                                false,
+                            onDismissed: (_) async {
+                              try {
+                                await ref
+                                    .read(playerControllerProvider.notifier)
+                                    .handleMediaDeleted(m.id);
+                                final service = await ref.read(
+                                  importServiceProvider.future,
+                                );
+                                await service.remove(m);
+                              } catch (_) {
+                                if (context.mounted) {
+                                  _showToast('删除资料时出现异常，请稍后重试');
+                                }
+                              }
+                            },
+                            child: ListTile(
+                              leading: Icon(
+                                isCurrent && isPlaying
+                                    ? Icons.graphic_eq
+                                    : Icons.headphones,
+                                color: isCurrent ? colors.primary : null,
                               ),
-                              TextButton(
-                                onPressed: () => Navigator.pop(ctx, true),
-                                child: const Text('删除'),
+                              title: Text(
+                                m.title,
+                                style: isCurrent
+                                    ? TextStyle(
+                                        color: colors.primary,
+                                        fontWeight: FontWeight.w600,
+                                      )
+                                    : null,
                               ),
-                            ],
-                          ),
-                        ) ??
-                        false,
-                    onDismissed: (_) async {
-                      try {
-                        await ref
-                            .read(playerControllerProvider.notifier)
-                            .handleMediaDeleted(m.id);
-                        final service = await ref.read(
-                          importServiceProvider.future,
-                        );
-                        await service.remove(m);
-                      } catch (_) {
-                        if (context.mounted) {
-                          _showToast('删除资料时出现异常，请稍后重试');
-                        }
-                      }
-                    },
-                    child: ListTile(
-                      leading: Icon(
-                        isCurrent && isPlaying
-                            ? Icons.graphic_eq
-                            : Icons.headphones,
-                        color: isCurrent ? colors.primary : null,
-                      ),
-                      title: Text(
-                        m.title,
-                        style: isCurrent
-                            ? TextStyle(
-                                color: colors.primary,
-                                fontWeight: FontWeight.w600,
-                              )
-                            : null,
-                      ),
-                      subtitle: Text(
-                        m.cueCount == 0 ? '无字幕' : '${m.cueCount} 句字幕',
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () async {
-                        try {
-                          final docsDir = await ref.read(
-                            docsDirProvider.future,
-                          );
-                          if (!context.mounted) return;
-                          final fullPath = p.join(docsDir.path, m.audioRelPath);
-                          if (!File(fullPath).existsSync()) {
-                            _showToast('音频文件已丢失，可左滑删除后重新导入');
-                            return;
-                          }
-                          final track = PlaybackTrack(
-                            mediaId: m.id,
-                            title: m.title,
-                            filePath: fullPath,
-                            cueCount: m.cueCount,
-                          );
-                          await Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => PlayerPage(initialTrack: track),
+                              subtitle: Text(
+                                m.cueCount == 0 ? '无字幕' : '${m.cueCount} 句字幕',
+                              ),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () async {
+                                try {
+                                  final docsDir = await ref.read(
+                                    docsDirProvider.future,
+                                  );
+                                  if (!context.mounted) return;
+                                  final fullPath = p.join(
+                                    docsDir.path,
+                                    m.audioRelPath,
+                                  );
+                                  if (!File(fullPath).existsSync()) {
+                                    _showToast('音频文件已丢失，可左滑删除后重新导入');
+                                    return;
+                                  }
+                                  final track = PlaybackTrack(
+                                    mediaId: m.id,
+                                    title: m.title,
+                                    filePath: fullPath,
+                                    cueCount: m.cueCount,
+                                  );
+                                  await Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          PlayerPage(initialTrack: track),
+                                    ),
+                                  );
+                                } catch (_) {
+                                  if (context.mounted) {
+                                    _showToast('无法打开该音频，请稍后重试');
+                                  }
+                                }
+                              },
                             ),
                           );
-                        } catch (_) {
-                          if (context.mounted) {
-                            _showToast('无法打开该音频，请稍后重试');
-                          }
-                        }
-                      },
-                    ),
-                  );
-                },
+                        },
+                      ),
               ),
+            ],
+          );
+        },
       ),
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(Icons.add),
@@ -204,6 +304,109 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
         onPressed: () => Navigator.of(context)
             .push(MaterialPageRoute<void>(builder: (_) => const ImportPage())),
       ),
+    );
+  }
+}
+
+class _StudyStatsCard extends StatelessWidget {
+  const _StudyStatsCard({required this.stats, required this.favoritesCount});
+
+  final StudyStats stats;
+  final int favoritesCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final todayLabel = formatStudyDuration(stats.effectiveTodaySeconds());
+    final streak = stats.effectiveStreakDays();
+
+    return Container(
+      key: const ValueKey('study_stats_card'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _StatCell(
+              label: '今日已听',
+              value: todayLabel,
+              colors: colors,
+              theme: theme,
+            ),
+          ),
+          Container(
+            width: 1,
+            height: 24,
+            color: colors.outlineVariant.withValues(alpha: 0.6),
+          ),
+          Expanded(
+            child: _StatCell(
+              label: '连续练习',
+              value: '$streak 天',
+              colors: colors,
+              theme: theme,
+            ),
+          ),
+          Container(
+            width: 1,
+            height: 24,
+            color: colors.outlineVariant.withValues(alpha: 0.6),
+          ),
+          Expanded(
+            child: _StatCell(
+              label: '累计收藏',
+              value: '$favoritesCount 条',
+              colors: colors,
+              theme: theme,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatCell extends StatelessWidget {
+  const _StatCell({
+    required this.label,
+    required this.value,
+    required this.colors,
+    required this.theme,
+  });
+
+  final String label;
+  final String value;
+  final ColorScheme colors;
+  final ThemeData theme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          value,
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+            color: colors.primary,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+      ],
     );
   }
 }

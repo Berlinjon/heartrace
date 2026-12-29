@@ -90,10 +90,10 @@ void main() {
     test('tokenizeSubtitleLine preserves original text and marks words', () {
       final tokens = tokenizeSubtitleLine('Hello, world!');
       expect(tokens.map((t) => t.text).join(), 'Hello, world!');
-      expect(
-        tokens.where((t) => t.isWord).map((t) => t.text).toList(),
-        ['Hello,', 'world!'],
-      );
+      expect(tokens.where((t) => t.isWord).map((t) => t.text).toList(), [
+        'Hello,',
+        'world!',
+      ]);
       expect(tokenizeSubtitleLine('   '), isEmpty);
     });
 

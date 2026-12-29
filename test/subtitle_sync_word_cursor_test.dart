@@ -10,8 +10,9 @@ import 'package:heartrace/features/settings/settings_providers.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  testWidgets('active English cue moves word highlight as playback advances',
-      (tester) async {
+  testWidgets('active English cue moves word highlight as playback advances', (
+    tester,
+  ) async {
     final posController = StreamController<Duration>.broadcast();
     addTearDown(posController.close);
 

@@ -3,13 +3,25 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../subtitle/subtitle_sync.dart';
 import 'audio_models.dart';
 
-/// 播放状态持久化接口：保存每条音频的上次播放进度、全局倍速与字幕显示模式偏好。
+/// 播放状态持久化接口：保存每条音频的上次播放进度、字幕时间偏移、全局倍速与字幕显示模式偏好。
 abstract class PlaybackStorage {
   Future<Duration> loadPosition(int mediaId);
 
   Future<void> savePosition(int mediaId, Duration position);
 
   Future<void> removePosition(int mediaId);
+
+  Future<int> loadSubtitleOffsetMs(int mediaId);
+
+  Future<void> saveSubtitleOffsetMs(int mediaId, int offsetMs);
+
+  Future<void> removeSubtitleOffsetMs(int mediaId);
+
+  Future<Map<int, int>> loadLastPlayedTimestamps();
+
+  Future<void> recordLastPlayed(int mediaId, DateTime at);
+
+  Future<void> removeLastPlayed(int mediaId);
 
   Future<double> loadSpeed();
 
@@ -27,6 +39,8 @@ class SharedPreferencesPlaybackStorage implements PlaybackStorage {
   final SharedPreferences _prefs;
 
   static const _positionPrefix = 'playback_pos_ms_';
+  static const _subtitleOffsetPrefix = 'subtitle_offset_ms_';
+  static const _lastPlayedPrefix = 'playback_last_played_ms_';
   static const _speedKey = 'playback_speed';
   static const _subtitleModeKey = 'subtitle_display_mode';
 
@@ -45,6 +59,54 @@ class SharedPreferencesPlaybackStorage implements PlaybackStorage {
   @override
   Future<void> removePosition(int mediaId) async {
     await _prefs.remove('$_positionPrefix$mediaId');
+  }
+
+  @override
+  Future<int> loadSubtitleOffsetMs(int mediaId) async {
+    final raw = _prefs.getInt('$_subtitleOffsetPrefix$mediaId') ?? 0;
+    return clampSubtitleOffsetMs(raw);
+  }
+
+  @override
+  Future<void> saveSubtitleOffsetMs(int mediaId, int offsetMs) async {
+    final clamped = clampSubtitleOffsetMs(offsetMs);
+    if (clamped == 0) {
+      await _prefs.remove('$_subtitleOffsetPrefix$mediaId');
+    } else {
+      await _prefs.setInt('$_subtitleOffsetPrefix$mediaId', clamped);
+    }
+  }
+
+  @override
+  Future<void> removeSubtitleOffsetMs(int mediaId) async {
+    await _prefs.remove('$_subtitleOffsetPrefix$mediaId');
+  }
+
+  @override
+  Future<Map<int, int>> loadLastPlayedTimestamps() async {
+    final result = <int, int>{};
+    for (final key in _prefs.getKeys()) {
+      if (!key.startsWith(_lastPlayedPrefix)) continue;
+      final id = int.tryParse(key.substring(_lastPlayedPrefix.length));
+      final ts = _prefs.getInt(key);
+      if (id != null && ts != null && ts > 0) {
+        result[id] = ts;
+      }
+    }
+    return result;
+  }
+
+  @override
+  Future<void> recordLastPlayed(int mediaId, DateTime at) async {
+    await _prefs.setInt(
+      '$_lastPlayedPrefix$mediaId',
+      at.millisecondsSinceEpoch,
+    );
+  }
+
+  @override
+  Future<void> removeLastPlayed(int mediaId) async {
+    await _prefs.remove('$_lastPlayedPrefix$mediaId');
   }
 
   @override
@@ -75,6 +137,8 @@ class SharedPreferencesPlaybackStorage implements PlaybackStorage {
 /// 内存存储实现（供单元测试及降级场景使用）。
 class InMemoryPlaybackStorage implements PlaybackStorage {
   final Map<int, Duration> _positions = {};
+  final Map<int, int> _subtitleOffsets = {};
+  final Map<int, int> _lastPlayed = {};
   double _speed = kDefaultPlaybackSpeed;
   SubtitleDisplayMode _subtitleMode = SubtitleDisplayMode.bilingual;
 
@@ -90,6 +154,39 @@ class InMemoryPlaybackStorage implements PlaybackStorage {
   @override
   Future<void> removePosition(int mediaId) async {
     _positions.remove(mediaId);
+  }
+
+  @override
+  Future<int> loadSubtitleOffsetMs(int mediaId) async =>
+      _subtitleOffsets[mediaId] ?? 0;
+
+  @override
+  Future<void> saveSubtitleOffsetMs(int mediaId, int offsetMs) async {
+    final clamped = clampSubtitleOffsetMs(offsetMs);
+    if (clamped == 0) {
+      _subtitleOffsets.remove(mediaId);
+    } else {
+      _subtitleOffsets[mediaId] = clamped;
+    }
+  }
+
+  @override
+  Future<void> removeSubtitleOffsetMs(int mediaId) async {
+    _subtitleOffsets.remove(mediaId);
+  }
+
+  @override
+  Future<Map<int, int>> loadLastPlayedTimestamps() async =>
+      Map<int, int>.unmodifiable(_lastPlayed);
+
+  @override
+  Future<void> recordLastPlayed(int mediaId, DateTime at) async {
+    _lastPlayed[mediaId] = at.millisecondsSinceEpoch;
+  }
+
+  @override
+  Future<void> removeLastPlayed(int mediaId) async {
+    _lastPlayed.remove(mediaId);
   }
 
   @override

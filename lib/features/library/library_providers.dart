@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/database/app_database.dart';
+import '../player/player_providers.dart';
 import 'builtin_materials.dart';
 import 'import_service.dart';
 import 'sample_data.dart';
@@ -43,3 +44,12 @@ final builtinMaterialsServiceProvider = FutureProvider<BuiltinMaterialsService>(
 final mediaListProvider = StreamProvider<List<MediaItem>>(
   (ref) => ref.watch(databaseProvider).watchMedia(),
 );
+
+/// 各音频最近播放时间戳映射（`mediaId -> epochMs`），用于资料库「最近播放」筛选。
+final recentPlayedTimestampsProvider = FutureProvider<Map<int, int>>((
+  ref,
+) async {
+  ref.watch(mediaListProvider);
+  ref.watch(playerControllerProvider.select((s) => s.currentTrack?.mediaId));
+  return ref.watch(playbackStorageProvider).loadLastPlayedTimestamps();
+});

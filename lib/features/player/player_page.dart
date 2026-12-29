@@ -53,6 +53,30 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     );
   }
 
+  Future<void> _showToolsSheet(
+    BuildContext context, {
+    required bool hasSubtitles,
+  }) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _PlayerToolsSheet(hasSubtitles: hasSubtitles),
+    );
+  }
+
+  Future<void> _showDictationSheet(
+    BuildContext context,
+    TimedSubtitle cue,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _DictationCheckSheet(cue: cue),
+    );
+  }
+
   Future<void> _toggleSentenceFavorite(
     PlaybackTrack track,
     TimedSubtitle cue,
@@ -92,13 +116,15 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
 
   Future<void> _showWordCollectSheet(
     PlaybackTrack track,
-    TimedSubtitle cue,
-  ) async {
+    TimedSubtitle cue, {
+    String? initialWord,
+  }) async {
     final savedWord = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => _WordCollectSheet(track: track, cue: cue),
+      builder: (_) =>
+          _WordCollectSheet(track: track, cue: cue, initialWord: initialWord),
     );
     if (!mounted || savedWord == null) return;
     ScaffoldMessenger.of(context)
@@ -129,6 +155,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         ? const AsyncValue<List<TimedSubtitle>>.data([])
         : ref.watch(mediaSubtitlesProvider(track.mediaId));
     final cues = subtitlesAsync.asData?.value ?? const <TimedSubtitle>[];
+    ctl.setActiveCues(cues);
     final hasSubtitles = cues.isNotEmpty;
     final favoritedStartMs = track == null
         ? const <int>{}
@@ -137,6 +164,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                   .asData
                   ?.value ??
               const <int>{});
+    final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
@@ -146,6 +174,33 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
           overflow: TextOverflow.ellipsis,
         ),
         centerTitle: true,
+        actions: [
+          IconButton(
+            key: const ValueKey('player_tools_btn'),
+            tooltip: '精听工具',
+            onPressed: () =>
+                unawaited(_showToolsSheet(context, hasSubtitles: hasSubtitles)),
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                const Icon(Icons.tune),
+                if (state.hasAnyToolActive)
+                  Positioned(
+                    right: -2,
+                    top: -2,
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: colors.primary,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
       ),
       body: SafeArea(
         child: Column(
@@ -190,16 +245,69 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                           children: [
                             Padding(
                               padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                              child: _SubtitleModeBar(
-                                mode: state.subtitleMode,
-                                onChanged: (m) =>
-                                    unawaited(ctl.setSubtitleMode(m)),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Flexible(
+                                    child: _SubtitleModeBar(
+                                      mode: state.subtitleMode,
+                                      onChanged: (m) =>
+                                          unawaited(ctl.setSubtitleMode(m)),
+                                    ),
+                                  ),
+                                  if (state.subtitleMode ==
+                                      SubtitleDisplayMode.bilingual) ...[
+                                    const SizedBox(width: 8),
+                                    IconButton.filledTonal(
+                                      key: const ValueKey(
+                                        'toggle_zh_spoiler_btn',
+                                      ),
+                                      tooltip: state.hideChineseSpoiler
+                                          ? '关闭中文防剧透（显示全部中文）'
+                                          : '开启中文防剧透（默认隐藏中文，点按单句显示）',
+                                      isSelected: state.hideChineseSpoiler,
+                                      visualDensity: VisualDensity.compact,
+                                      icon: const Icon(
+                                        Icons.visibility_off_outlined,
+                                        size: 18,
+                                      ),
+                                      selectedIcon: const Icon(
+                                        Icons.visibility_off,
+                                        size: 18,
+                                      ),
+                                      onPressed: ctl.toggleChineseSpoiler,
+                                    ),
+                                  ],
+                                  if (state.subtitleMode.showsEnglish) ...[
+                                    const SizedBox(width: 6),
+                                    IconButton.filledTonal(
+                                      key: const ValueKey('toggle_cloze_btn'),
+                                      tooltip: state.clozeMode
+                                          ? '关闭关键词挖空'
+                                          : '开启关键词挖空 / 听写模式',
+                                      isSelected: state.clozeMode,
+                                      visualDensity: VisualDensity.compact,
+                                      icon: const Icon(
+                                        Icons.quiz_outlined,
+                                        size: 18,
+                                      ),
+                                      selectedIcon: const Icon(
+                                        Icons.quiz,
+                                        size: 18,
+                                      ),
+                                      onPressed: ctl.toggleClozeMode,
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
                             Expanded(
                               child: SubtitleSyncView(
                                 cues: loadedCues,
                                 mode: state.subtitleMode,
+                                subtitleOffsetMs: state.subtitleOffsetMs,
+                                hideChineseSpoiler: state.hideChineseSpoiler,
+                                clozeMode: state.clozeMode,
                                 favoritedStartMs: favoritedStartMs,
                                 onCueTap: (cue) {
                                   final idx = loadedCues.indexOf(cue);
@@ -214,6 +322,16 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                                 ),
                                 onCollectWord: (cue) => unawaited(
                                   _showWordCollectSheet(track, cue),
+                                ),
+                                onWordTap: (cue, word) => unawaited(
+                                  _showWordCollectSheet(
+                                    track,
+                                    cue,
+                                    initialWord: word,
+                                  ),
+                                ),
+                                onOpenDictation: (cue) => unawaited(
+                                  _showDictationSheet(context, cue),
                                 ),
                               ),
                             ),
@@ -236,6 +354,16 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (state.hasAnyToolActive || state.isSentencePausing)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: _ActiveToolsStatusStrip(
+                        state: state,
+                        onOpenTools: () => unawaited(
+                          _showToolsSheet(context, hasSubtitles: hasSubtitles),
+                        ),
+                      ),
+                    ),
                   if (state.loopRange != null || state.hasAbPendingA)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
@@ -253,6 +381,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                     enabled: maxMs > 0 && !state.isLoading,
                     loopRange: state.loopRange,
                     abStart: state.abStart,
+                    favoritedStartMs: favoritedStartMs,
+                    subtitleOffsetMs: state.subtitleOffsetMs,
                     onChangeStart: (v) => setState(() => _draggingMs = v),
                     onChanged: (v) => setState(() => _draggingMs = v),
                     onChangeEnd: (v) {
@@ -671,6 +801,8 @@ class _ProgressSection extends StatelessWidget {
     required this.enabled,
     required this.loopRange,
     required this.abStart,
+    required this.favoritedStartMs,
+    required this.subtitleOffsetMs,
     required this.onChangeStart,
     required this.onChanged,
     required this.onChangeEnd,
@@ -683,6 +815,8 @@ class _ProgressSection extends StatelessWidget {
   final bool enabled;
   final LoopRange? loopRange;
   final Duration? abStart;
+  final Set<int> favoritedStartMs;
+  final int subtitleOffsetMs;
   final ValueChanged<double> onChangeStart;
   final ValueChanged<double> onChanged;
   final ValueChanged<double> onChangeEnd;
@@ -695,8 +829,9 @@ class _ProgressSection extends StatelessWidget {
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     final totalMs = duration.inMilliseconds;
-    final showRangeIndicator =
-        totalMs > 0 && (loopRange != null || abStart != null);
+    final hasRange = loopRange != null || abStart != null;
+    final showTimelineBar =
+        totalMs > 0 && (hasRange || favoritedStartMs.isNotEmpty);
 
     return Column(
       children: [
@@ -713,9 +848,11 @@ class _ProgressSection extends StatelessWidget {
             onChangeEnd: enabled ? onChangeEnd : null,
           ),
         ),
-        if (showRangeIndicator)
+        if (showTimelineBar)
           Padding(
-            key: const ValueKey('ab_range_indicator'),
+            key: hasRange
+                ? const ValueKey('ab_range_indicator')
+                : const ValueKey('favorite_markers_bar'),
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -771,6 +908,27 @@ class _ProgressSection extends StatelessWidget {
                             decoration: BoxDecoration(
                               color: colors.tertiary,
                               borderRadius: BorderRadius.circular(3),
+                            ),
+                          ),
+                        ),
+                      for (final startMs in favoritedStartMs)
+                        Positioned(
+                          key: ValueKey('fav_marker_$startMs'),
+                          left:
+                              (((startMs + subtitleOffsetMs) / totalMs).clamp(
+                                            0.0,
+                                            1.0,
+                                          ) *
+                                          width -
+                                      3)
+                                  .clamp(0.0, (width - 6).clamp(0.0, width)),
+                          top: 0,
+                          bottom: 0,
+                          width: 6,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: colors.tertiary,
+                              shape: BoxShape.circle,
                             ),
                           ),
                         ),
@@ -938,10 +1096,15 @@ class _SpeedPickerSheet extends ConsumerWidget {
 }
 
 class _WordCollectSheet extends ConsumerStatefulWidget {
-  const _WordCollectSheet({required this.track, required this.cue});
+  const _WordCollectSheet({
+    required this.track,
+    required this.cue,
+    this.initialWord,
+  });
 
   final PlaybackTrack track;
   final TimedSubtitle cue;
+  final String? initialWord;
 
   @override
   ConsumerState<_WordCollectSheet> createState() => _WordCollectSheetState();
@@ -957,6 +1120,17 @@ class _WordCollectSheetState extends ConsumerState<_WordCollectSheet> {
   void initState() {
     super.initState();
     _words = extractEnglishWords(widget.cue.en);
+    final initial = widget.initialWord?.trim();
+    if (initial != null && initial.isNotEmpty) {
+      final lower = initial.toLowerCase();
+      for (final w in _words) {
+        if (w.toLowerCase() == lower) {
+          _selectedWord = w;
+          break;
+        }
+      }
+      _selectedWord ??= initial;
+    }
   }
 
   @override
@@ -1053,6 +1227,377 @@ class _WordCollectSheetState extends ConsumerState<_WordCollectSheet> {
             FilledButton(
               onPressed: _selectedWord == null || _saving ? null : _save,
               child: const Text('收藏生词'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ActiveToolsStatusStrip extends StatelessWidget {
+  const _ActiveToolsStatusStrip({
+    required this.state,
+    required this.onOpenTools,
+  });
+
+  final PlayerState state;
+  final VoidCallback onOpenTools;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    final tags = <String>[];
+    if (state.isSentencePausing) {
+      tags.add('跟读留白中...');
+    } else if (state.sentencePauseMode.isEnabled) {
+      tags.add('跟读：${state.sentencePauseMode.label}');
+    }
+    if (state.sleepTimerPreset == SleepTimerPreset.endOfTrack) {
+      tags.add('定时：播完本篇');
+    } else if (state.sleepTimerRemaining != null) {
+      tags.add('定时：${formatDuration(state.sleepTimerRemaining!)}');
+    }
+    if (state.subtitleOffsetMs != 0) {
+      tags.add('字幕 ${formatSubtitleOffset(state.subtitleOffsetMs)}');
+    }
+    if (tags.isEmpty) return const SizedBox.shrink();
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: InkWell(
+        key: const ValueKey('active_tools_status_strip'),
+        borderRadius: BorderRadius.circular(8),
+        onTap: onOpenTools,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              for (final tag in tags)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.primaryContainer.withValues(alpha: 0.7),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    tag,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.onPrimaryContainer,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PlayerToolsSheet extends ConsumerWidget {
+  const _PlayerToolsSheet({required this.hasSubtitles});
+
+  final bool hasSubtitles;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(playerControllerProvider);
+    final ctl = ref.read(playerControllerProvider.notifier);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('精听工具', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 16),
+            Text(
+              '句间跟读停顿',
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '每播完一句自动留白或暂停，方便跟读模仿',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final mode in SentencePauseMode.values)
+                  ChoiceChip(
+                    key: ValueKey('sentence_pause_${mode.name}'),
+                    label: Text(mode.label),
+                    selected: state.sentencePauseMode == mode,
+                    showCheckmark: false,
+                    onSelected: (_) => ctl.setSentencePauseMode(mode),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                Text(
+                  '睡眠定时',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                if (state.sleepTimerRemaining != null) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    '剩余 ${formatDuration(state.sleepTimerRemaining!)}',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: colors.primary,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final preset in SleepTimerPreset.values)
+                  ChoiceChip(
+                    key: ValueKey('sleep_timer_${preset.name}'),
+                    label: Text(preset.label),
+                    selected: state.sleepTimerPreset == preset,
+                    showCheckmark: false,
+                    onSelected: (_) => ctl.setSleepTimer(preset),
+                  ),
+              ],
+            ),
+            if (hasSubtitles) ...[
+              const SizedBox(height: 18),
+              Text(
+                '字幕时间微调',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '字幕快了点「延后」，字幕慢了点「提前」，按当前音频自动记忆',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  OutlinedButton(
+                    key: const ValueKey('subtitle_offset_minus'),
+                    onPressed: () => unawaited(
+                      ctl.adjustSubtitleOffsetMs(-kSubtitleOffsetStepMs),
+                    ),
+                    child: const Text('提前 0.5s'),
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: Text(
+                        formatSubtitleOffset(state.subtitleOffsetMs),
+                        key: const ValueKey('subtitle_offset_value'),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ),
+                  OutlinedButton(
+                    key: const ValueKey('subtitle_offset_plus'),
+                    onPressed: () => unawaited(
+                      ctl.adjustSubtitleOffsetMs(kSubtitleOffsetStepMs),
+                    ),
+                    child: const Text('延后 0.5s'),
+                  ),
+                  const SizedBox(width: 6),
+                  TextButton(
+                    key: const ValueKey('subtitle_offset_reset'),
+                    onPressed: state.subtitleOffsetMs == 0
+                        ? null
+                        : () => unawaited(ctl.setSubtitleOffsetMs(0)),
+                    child: const Text('重置'),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DictationCheckSheet extends StatefulWidget {
+  const _DictationCheckSheet({required this.cue});
+
+  final TimedSubtitle cue;
+
+  @override
+  State<_DictationCheckSheet> createState() => _DictationCheckSheetState();
+}
+
+class _DictationCheckSheetState extends State<_DictationCheckSheet> {
+  late final List<SubtitleToken> _tokens;
+  late final List<({int blankNum, int wordIdx, String expected})> _blanks;
+  late final List<TextEditingController> _controllers;
+  bool _checked = false;
+  bool _revealedAll = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _tokens = tokenizeSubtitleLine(widget.cue.en);
+    final selected = selectClozeWordIndices(_tokens);
+    final blanks = <({int blankNum, int wordIdx, String expected})>[];
+    var wordCursor = 0;
+    for (final token in _tokens) {
+      if (!token.isWord) continue;
+      final idx = wordCursor++;
+      if (selected.contains(idx)) {
+        blanks.add((
+          blankNum: blanks.length + 1,
+          wordIdx: idx,
+          expected: extractCoreEnglishWord(token.text),
+        ));
+      }
+    }
+    _blanks = blanks;
+    _controllers = [
+      for (var i = 0; i < blanks.length; i++) TextEditingController(),
+    ];
+  }
+
+  @override
+  void dispose() {
+    for (final c in _controllers) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  String _previewSentence() {
+    final blankNumByWord = {for (final b in _blanks) b.wordIdx: b.blankNum};
+    final buf = StringBuffer();
+    var wordCursor = 0;
+    for (final token in _tokens) {
+      if (!token.isWord) {
+        buf.write(token.text);
+        continue;
+      }
+      final idx = wordCursor++;
+      final num = blankNumByWord[idx];
+      if (num != null && !_revealedAll) {
+        buf.write('[$num] ${maskClozeWord(token.text)}');
+      } else {
+        buf.write(token.text);
+      }
+    }
+    return buf.toString();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + bottomInset),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('听写拼写核对', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                _previewSentence(),
+                style: theme.textTheme.bodyMedium?.copyWith(height: 1.45),
+              ),
+            ),
+            const SizedBox(height: 14),
+            for (var i = 0; i < _blanks.length; i++) ...[
+              Builder(
+                builder: (_) {
+                  final b = _blanks[i];
+                  final isCorrect =
+                      _checked &&
+                      matchesDictationAnswer(_controllers[i].text, b.expected);
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: TextField(
+                      key: ValueKey('dictation_input_${b.blankNum}'),
+                      controller: _controllers[i],
+                      textInputAction: i == _blanks.length - 1
+                          ? TextInputAction.done
+                          : TextInputAction.next,
+                      decoration: InputDecoration(
+                        labelText: '空位 [${b.blankNum}]',
+                        isDense: true,
+                        border: const OutlineInputBorder(),
+                        suffixIcon: _checked
+                            ? Icon(
+                                isCorrect ? Icons.check_circle : Icons.cancel,
+                                color: isCorrect ? Colors.green : colors.error,
+                              )
+                            : null,
+                        helperText: (_checked && !isCorrect) || _revealedAll
+                            ? '答案：${b.expected}'
+                            : null,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    key: const ValueKey('dictation_reveal_btn'),
+                    onPressed: () => setState(() => _revealedAll = true),
+                    child: const Text('显示答案'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton(
+                    key: const ValueKey('dictation_submit_btn'),
+                    onPressed: () => setState(() => _checked = true),
+                    child: const Text('核对拼写'),
+                  ),
+                ),
+              ],
             ),
           ],
         ),

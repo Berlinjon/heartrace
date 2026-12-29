@@ -10,7 +10,13 @@ import 'library_providers.dart';
 
 /// 导入页：选择音频，再选择字幕（三种方式之一，可不选）。
 class ImportPage extends ConsumerStatefulWidget {
-  const ImportPage({super.key});
+  const ImportPage({super.key, this.initialAudio, this.initialSubtitle});
+
+  /// 从系统「用其他应用打开 / 分享」传入的初始音频文件。
+  final File? initialAudio;
+
+  /// 从系统「用其他应用打开 / 分享」传入的初始字幕文件。
+  final File? initialSubtitle;
 
   @override
   ConsumerState<ImportPage> createState() => _ImportPageState();
@@ -23,6 +29,16 @@ class _ImportPageState extends ConsumerState<ImportPage> {
   File? _audio, _both, _en, _zh;
   _SubMode _mode = _SubMode.bilingual;
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _audio = widget.initialAudio;
+    _both = widget.initialSubtitle;
+    if (_audio != null) {
+      _titleCtl.text = p.basenameWithoutExtension(_audio!.path);
+    }
+  }
 
   @override
   void dispose() {

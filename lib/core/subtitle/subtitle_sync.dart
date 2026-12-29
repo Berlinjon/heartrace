@@ -127,8 +127,8 @@ int findActiveWordIndex(TimedSubtitle cue, int positionMs) {
 
   final weights = [for (final w in words) _wordWeight(w)];
   final totalWeight = weights.fold<double>(0, (sum, w) => sum + w);
-  final progress =
-      ((positionMs - cue.startMs) / (cue.endMs - cue.startMs)).clamp(0.0, 1.0);
+  final progress = ((positionMs - cue.startMs) / (cue.endMs - cue.startMs))
+      .clamp(0.0, 1.0);
   final target = progress * totalWeight;
 
   var cumulative = 0.0;
@@ -137,4 +137,107 @@ int findActiveWordIndex(TimedSubtitle cue, int positionMs) {
     if (target < cumulative) return i;
   }
   return words.length - 1;
+}
+
+final RegExp _englishCorePattern = RegExp(r"[A-Za-z]+(?:'[A-Za-z]+)?");
+
+const Set<String> _clozeStopWords = {
+  'about',
+  'after',
+  'again',
+  'also',
+  'been',
+  'before',
+  'being',
+  'could',
+  'does',
+  'down',
+  'each',
+  'even',
+  'from',
+  'have',
+  'here',
+  'into',
+  'just',
+  'like',
+  'more',
+  'most',
+  'much',
+  'only',
+  'other',
+  'over',
+  'some',
+  'such',
+  'than',
+  'that',
+  'their',
+  'them',
+  'then',
+  'there',
+  'these',
+  'they',
+  'this',
+  'those',
+  'through',
+  'very',
+  'want',
+  'well',
+  'were',
+  'what',
+  'when',
+  'where',
+  'which',
+  'while',
+  'will',
+  'with',
+  'would',
+  'your',
+};
+
+/// 提取英文词干（去除前后标点）；无英文字母时返回空字符串。
+String extractCoreEnglishWord(String tokenText) {
+  final match = _englishCorePattern.firstMatch(tokenText);
+  return match?.group(0) ?? '';
+}
+
+/// 确定性地从句子分词结果中挑选待挖空的关键词索引（仅计入 `isWord == true` 的词，0-based）。
+///
+/// 优先选择长度 >= 4 且不在常见虚词表中的实词，每句最多挖空 3 个词（约占 30%）。
+Set<int> selectClozeWordIndices(List<SubtitleToken> tokens) {
+  final wordEntries = <({int wordIdx, String core})>[];
+  var wordCursor = 0;
+  for (final token in tokens) {
+    if (!token.isWord) continue;
+    final idx = wordCursor++;
+    final core = extractCoreEnglishWord(token.text);
+    if (core.length >= 4 && !_clozeStopWords.contains(core.toLowerCase())) {
+      wordEntries.add((wordIdx: idx, core: core));
+    }
+  }
+  if (wordCursor < 3 || wordEntries.isEmpty) return const {};
+
+  final targetCount = (wordCursor * 0.3).ceil().clamp(1, 3);
+  final ranked = List.of(wordEntries)
+    ..sort((a, b) {
+      final lenCmp = b.core.length.compareTo(a.core.length);
+      return lenCmp != 0 ? lenCmp : a.wordIdx.compareTo(b.wordIdx);
+    });
+  return {for (final entry in ranked.take(targetCount)) entry.wordIdx};
+}
+
+/// 将待挖空单词的字母部分替换为下划线占位，保留前后标点（如 `listening.` -> `_____.`）。
+String maskClozeWord(String rawWord) {
+  final match = _englishCorePattern.firstMatch(rawWord);
+  if (match == null) return '_____';
+  final prefix = rawWord.substring(0, match.start);
+  final suffix = rawWord.substring(match.end);
+  return '${prefix}_____$suffix';
+}
+
+/// 判断用户听写输入与原词是否匹配（忽略大小写与外围标点）。
+bool matchesDictationAnswer(String input, String expectedToken) {
+  final cleanInput = extractCoreEnglishWord(input.trim()).toLowerCase();
+  final cleanExpected = extractCoreEnglishWord(expectedToken).toLowerCase();
+  if (cleanInput.isEmpty || cleanExpected.isEmpty) return false;
+  return cleanInput == cleanExpected;
 }
