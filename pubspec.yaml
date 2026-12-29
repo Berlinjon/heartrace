@@ -74,6 +74,7 @@ flutter:
   assets:
     - assets/sample/sample_en.mp3
     - assets/sample/sample_bilingual.srt
+    - assets/builtin/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

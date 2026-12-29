@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import '../../core/audio/audio_models.dart';
 import '../player/player_page.dart';
 import '../player/player_providers.dart';
+import 'builtin_materials_page.dart';
 import 'import_page.dart';
 import 'library_providers.dart';
 
@@ -45,6 +46,12 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     }
   }
 
+  void _openBuiltinMaterials() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const BuiltinMaterialsPage()),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final media = ref.watch(mediaListProvider);
@@ -57,7 +64,17 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('资料库')),
+      appBar: AppBar(
+        title: const Text('资料库'),
+        actions: [
+          IconButton(
+            key: const ValueKey('open_builtin_materials_btn'),
+            tooltip: '内置素材',
+            icon: const Icon(Icons.library_books_outlined),
+            onPressed: _openBuiltinMaterials,
+          ),
+        ],
+      ),
       body: media.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (_, _) => Center(
@@ -77,6 +94,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
             ? _EmptyLibraryView(
                 loadingSample: _loadingSample,
                 onLoadSample: () => unawaited(_loadSampleMaterial()),
+                onBrowseBuiltin: _openBuiltinMaterials,
               )
             : ListView.separated(
                 itemCount: items.length,
@@ -194,10 +212,12 @@ class _EmptyLibraryView extends StatelessWidget {
   const _EmptyLibraryView({
     required this.loadingSample,
     required this.onLoadSample,
+    required this.onBrowseBuiltin,
   });
 
   final bool loadingSample;
   final VoidCallback onLoadSample;
+  final VoidCallback onBrowseBuiltin;
 
   @override
   Widget build(BuildContext context) {
@@ -223,7 +243,7 @@ class _EmptyLibraryView extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              '首次使用也可以先加载内置示例资料，快速体验字幕同步、单句循环、AB 复读、盲听和收藏。',
+              '首次使用也可以先加载内置示例资料，或按 A1–C2 难度挑选内置素材，快速体验字幕同步、单句循环、AB 复读、盲听和收藏。',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
                 height: 1.45,
@@ -241,6 +261,13 @@ class _EmptyLibraryView extends StatelessWidget {
                     )
                   : const Icon(Icons.auto_awesome_outlined, size: 18),
               label: Text(loadingSample ? '正在准备示例资料...' : '加载示例资料'),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              key: const ValueKey('empty_browse_builtin_btn'),
+              onPressed: onBrowseBuiltin,
+              icon: const Icon(Icons.library_books_outlined, size: 18),
+              label: const Text('浏览内置素材 (A1–C2)'),
             ),
           ],
         ),

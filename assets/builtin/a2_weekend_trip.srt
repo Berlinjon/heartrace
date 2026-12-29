@@ -1,0 +1,34 @@
+1
+00:00:00,250 --> 00:00:03,591
+Hi Sam, I just checked the weather report for Saturday.
+嗨，山姆，我刚看了周六的天气预报。
+
+2
+00:00:04,041 --> 00:00:07,171
+It is going to rain heavily all morning in the hills.
+山里整个上午都会下大雨。
+
+3
+00:00:07,621 --> 00:00:11,935
+So maybe we should cancel the early train and leave on Sunday instead.
+所以我们也许应该取消早班火车，改到周日出发。
+
+4
+00:00:12,385 --> 00:00:15,189
+Sunday actually looks sunny and much warmer.
+周日看起来阳光明媚，而且暖和很多。
+
+5
+00:00:15,639 --> 00:00:19,296
+If you are free, we can meet at the station at nine thirty.
+如果你有空，我们九点半在车站碰面。
+
+6
+00:00:19,746 --> 00:00:23,390
+Let me know by tonight so I can change our tickets online.
+今晚前告诉我，这样我好在网上改签车票。
+
+7
+00:00:23,840 --> 00:00:26,667
+I will bring sandwiches and water for the walk.
+我会带些三明治和水，方便路上吃。
