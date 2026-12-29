@@ -2,16 +2,36 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-/// 100% 原创「听迹 · HearTrace」应用图标生成器（纯 Dart 零第三方依赖）。
+/// 从定稿源文件导出「听迹 · HearTrace」全套 App 图标（纯 Dart，零第三方依赖）。
 ///
-/// 视觉设计：
-/// - 底色：品牌深青绿细腻渐变（#358B77 → #1C5B4D）
-/// - 主体：居中极简白色聆听弧 + 五柱平衡声波，象征专注精听与清晰反馈
-/// - 输出：
-///   1. iOS 全尺寸 AppIcon（15 张，纯不透明 RGB，符合 App Store 无透明通道要求）
-///   2. Android 经典 mipmap-*dpi/ic_launcher.png（5 张，圆角矩形 + 抗锯齿透明外缘）
-///   3. Android Adaptive Icon 前景图 drawable-nodpi/ic_launcher_foreground.png（432×432）
+/// 源文件：
+/// - `assets/icon/heartrace_icon.png`：1024×1024 RGB 满出血直角主图
+/// - `assets/icon/heartrace_icon.svg`：Android 自适应图标前景矢量
+///
+/// 输出：
+/// 1. iOS 全尺寸 AppIcon（无透明通道 RGB，Lanczos 缩放）
+/// 2. Android 经典 mipmap-*/ic_launcher.png
+///
+/// 自适应前景 `drawable-nodpi/ic_launcher_foreground.png` 由定稿 SVG 渲染，
+/// 以保证 Pixel 圆形 / 圆角方形遮罩下图形居中且边缘锐利。
 void main() {
+  final pngFile = File('assets/icon/heartrace_icon.png');
+  final svgFile = File('assets/icon/heartrace_icon.svg');
+  if (!pngFile.existsSync() || !svgFile.existsSync()) {
+    stderr.writeln(
+      '缺少定稿源文件 assets/icon/heartrace_icon.png 或 heartrace_icon.svg',
+    );
+    exitCode = 1;
+    return;
+  }
+
+  final master = decodePng(pngFile.readAsBytesSync());
+  if (master.width != 1024 || master.height != 1024 || master.hasAlpha) {
+    stderr.writeln('主图必须是 1024×1024 且无透明通道的 PNG');
+    exitCode = 1;
+    return;
+  }
+
   const iosDir = 'ios/Runner/Assets.xcassets/AppIcon.appiconset';
   const iosTargets = <String, int>{
     'Icon-App-20x20@1x.png': 20,
@@ -32,9 +52,14 @@ void main() {
   };
 
   for (final entry in iosTargets.entries) {
-    final size = entry.value;
-    final png = _encodePngRgb(size, size, _renderFullBleedRgb(size));
-    File('$iosDir/${entry.key}').writeAsBytesSync(png);
+    final out = File('$iosDir/${entry.key}');
+    if (entry.value == 1024) {
+      out.writeAsBytesSync(pngFile.readAsBytesSync());
+      continue;
+    }
+    out.writeAsBytesSync(
+      encodePngRgb(master.resizeLanczos(entry.value, entry.value)),
+    );
   }
 
   const androidTargets = <String, int>{
@@ -44,217 +69,216 @@ void main() {
     'android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png': 144,
     'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png': 192,
   };
-
   for (final entry in androidTargets.entries) {
-    final size = entry.value;
-    final png = _encodePngRgba(size, size, _renderAndroidLegacyRgba(size));
-    File(entry.key).writeAsBytesSync(png);
+    File(entry.key).writeAsBytesSync(
+      encodePngRgb(master.resizeLanczos(entry.value, entry.value)),
+    );
   }
-
-  final fgFile = File(
-    'android/app/src/main/res/drawable-nodpi/ic_launcher_foreground.png',
-  );
-  fgFile.parent.createSync(recursive: true);
-  fgFile.writeAsBytesSync(
-    _encodePngRgba(432, 432, _renderAdaptiveForegroundRgba(432)),
-  );
 
   stdout.writeln(
-    '已生成 ${iosTargets.length} 张 iOS 图标、${androidTargets.length} 张 Android 经典图标及自适应前景图。',
+    '已从定稿 PNG 导出 ${iosTargets.length} 张 iOS 图标、'
+    '${androidTargets.length} 张 Android 经典图标。'
+    '自适应前景请继续使用由 ${svgFile.path} 渲染的现有文件。',
   );
 }
 
-/// 评估归一化坐标 `(nx, ny) ∈ [-1, 1]²` 处的前景「声波 + 聆听弧」覆盖度 `[0, 1]`。
-double _glyphCoverage(double nx, double ny, double aa) {
-  // 1) 上半部优雅耳机/聆听圆弧（围绕声波上方开口）
-  const arcCenterY = 0.04;
-  const arcRadius = 0.56;
-  const arcHalfStroke = 0.055;
-  final dx = nx;
-  final dy = ny - arcCenterY;
-  final dist = math.sqrt(dx * dx + dy * dy);
+class RasterImage {
+  RasterImage(this.width, this.height, this.rgba, {required this.hasAlpha});
 
-  // 仅保留上半圆弧（圆弧端点落在 y = arcCenterY 附近并做圆帽封口）
-  double arcSdf;
-  if (dy <= 0.02) {
-    arcSdf = (dist - arcRadius).abs() - arcHalfStroke;
-  } else {
-    final leftCap = math.sqrt(
-      (nx + arcRadius) * (nx + arcRadius) + (dy - 0.02) * (dy - 0.02),
-    );
-    final rightCap = math.sqrt(
-      (nx - arcRadius) * (nx - arcRadius) + (dy - 0.02) * (dy - 0.02),
-    );
-    arcSdf = math.min(leftCap, rightCap) - arcHalfStroke;
-  }
+  final int width;
+  final int height;
+  final Uint8List rgba;
+  final bool hasAlpha;
 
-  // 2) 五条对称圆角声波柱（中轴略高，呈现语音节奏感）
-  const bars = <(double cx, double halfH, double halfW)>[
-    (-0.34, 0.14, 0.046),
-    (-0.17, 0.24, 0.048),
-    (0.00, 0.33, 0.052),
-    (0.17, 0.24, 0.048),
-    (0.34, 0.14, 0.046),
-  ];
-  const barCenterY = 0.14;
-
-  var sdf = arcSdf;
-  for (final (cx, halfH, halfW) in bars) {
-    final barSdf = _capsuleSdf(nx - cx, ny - barCenterY, halfH, halfW);
-    if (barSdf < sdf) sdf = barSdf;
-  }
-
-  return _smoothCoverage(sdf, aa);
-}
-
-/// 垂直胶囊体（圆角竖条）有符号距离场。
-double _capsuleSdf(double x, double y, double halfHeight, double radius) {
-  final innerHalf = math.max(0.0, halfHeight - radius);
-  final clampedY = y.clamp(-innerHalf, innerHalf);
-  final dy = y - clampedY;
-  return math.sqrt(x * x + dy * dy) - radius;
-}
-
-/// 圆角矩形有符号距离场（以原点为中心）。
-double _roundedBoxSdf(double x, double y, double halfSize, double radius) {
-  final qx = x.abs() - (halfSize - radius);
-  final qy = y.abs() - (halfSize - radius);
-  final out = math.sqrt(
-    math.pow(math.max(qx, 0), 2) + math.pow(math.max(qy, 0), 2),
-  );
-  final inside = math.min(math.max(qx, qy), 0.0);
-  return out + inside - radius;
-}
-
-double _smoothCoverage(double sdf, double aa) {
-  final t = ((aa - sdf) / (2.0 * aa)).clamp(0.0, 1.0);
-  return t * t * (3.0 - 2.0 * t);
-}
-
-(int r, int g, int b) _backgroundColor(double nx, double ny) {
-  // 从左上清新青绿 (#399680) 过渡至右下沉稳墨绿 (#1B5B4D)，叠加微弱中心径向提亮。
-  final diag = ((nx + ny + 2.0) / 4.0).clamp(0.0, 1.0);
-  final radial = (1.0 - math.sqrt(nx * nx + ny * ny) * 0.65).clamp(0.0, 1.0);
-
-  final baseR = 57.0 * (1.0 - diag) + 27.0 * diag + radial * 10.0;
-  final baseG = 150.0 * (1.0 - diag) + 91.0 * diag + radial * 14.0;
-  final baseB = 128.0 * (1.0 - diag) + 77.0 * diag + radial * 10.0;
-
-  return (
-    baseR.round().clamp(0, 255),
-    baseG.round().clamp(0, 255),
-    baseB.round().clamp(0, 255),
-  );
-}
-
-/// iOS 图标：满画幅不透明 RGB（无透明通道）。
-Uint8List _renderFullBleedRgb(int size) {
-  final out = Uint8List(size * size * 3);
-  final aa = 2.2 / size;
-  var ptr = 0;
-
-  for (var y = 0; y < size; y++) {
-    final ny = ((y + 0.5) / size) * 2.0 - 1.0;
-    for (var x = 0; x < size; x++) {
-      final nx = ((x + 0.5) / size) * 2.0 - 1.0;
-      final (bgR, bgG, bgB) = _backgroundColor(nx, ny);
-      final glyph = _glyphCoverage(nx, ny, aa);
-      // 柔和的米白色图形（#F7FBFA），避免刺眼纯白与青绿产生视觉毛边。
-      final r = (bgR * (1.0 - glyph) + 247.0 * glyph).round().clamp(0, 255);
-      final g = (bgG * (1.0 - glyph) + 251.0 * glyph).round().clamp(0, 255);
-      final b = (bgB * (1.0 - glyph) + 250.0 * glyph).round().clamp(0, 255);
-      out[ptr++] = r;
-      out[ptr++] = g;
-      out[ptr++] = b;
+  RasterImage resizeLanczos(int outW, int outH) {
+    if (outW == width && outH == height) {
+      return RasterImage(
+        width,
+        height,
+        Uint8List.fromList(rgba),
+        hasAlpha: hasAlpha,
+      );
     }
-  }
-  return out;
-}
+    final out = Uint8List(outW * outH * 4);
+    final scaleX = width / outW;
+    final scaleY = height / outH;
+    final filterScaleX = math.max(1.0, scaleX);
+    final filterScaleY = math.max(1.0, scaleY);
+    const a = 3.0;
 
-/// Android 经典图标：带平滑圆角与 4% 呼吸边距的 RGBA 图像。
-Uint8List _renderAndroidLegacyRgba(int size) {
-  final out = Uint8List(size * size * 4);
-  final aa = 2.4 / size;
-  var ptr = 0;
+    for (var y = 0; y < outH; y++) {
+      final srcY = (y + 0.5) * scaleY - 0.5;
+      final yMin = math.max(0, (srcY - a * filterScaleY).floor());
+      final yMax = math.min(height - 1, (srcY + a * filterScaleY).ceil());
+      for (var x = 0; x < outW; x++) {
+        final srcX = (x + 0.5) * scaleX - 0.5;
+        final xMin = math.max(0, (srcX - a * filterScaleX).floor());
+        final xMax = math.min(width - 1, (srcX + a * filterScaleX).ceil());
 
-  for (var y = 0; y < size; y++) {
-    final ny = ((y + 0.5) / size) * 2.0 - 1.0;
-    for (var x = 0; x < size; x++) {
-      final nx = ((x + 0.5) / size) * 2.0 - 1.0;
-      final maskSdf = _roundedBoxSdf(nx, ny, 0.92, 0.24);
-      final maskAlpha = _smoothCoverage(maskSdf, aa);
-      if (maskAlpha <= 0.0) {
-        out[ptr++] = 0;
-        out[ptr++] = 0;
-        out[ptr++] = 0;
-        out[ptr++] = 0;
-        continue;
+        var r = 0.0, g = 0.0, b = 0.0, al = 0.0, wSum = 0.0;
+        for (var iy = yMin; iy <= yMax; iy++) {
+          final wy = _lanczos((srcY - iy) / filterScaleY, a);
+          if (wy == 0) continue;
+          for (var ix = xMin; ix <= xMax; ix++) {
+            final wx = _lanczos((srcX - ix) / filterScaleX, a);
+            final w = wx * wy;
+            if (w == 0) continue;
+            final i = (iy * width + ix) * 4;
+            r += rgba[i] * w;
+            g += rgba[i + 1] * w;
+            b += rgba[i + 2] * w;
+            al += rgba[i + 3] * w;
+            wSum += w;
+          }
+        }
+        final o = (y * outW + x) * 4;
+        if (wSum == 0) {
+          out[o + 3] = hasAlpha ? 0 : 255;
+          continue;
+        }
+        out[o] = (r / wSum).round().clamp(0, 255);
+        out[o + 1] = (g / wSum).round().clamp(0, 255);
+        out[o + 2] = (b / wSum).round().clamp(0, 255);
+        out[o + 3] = hasAlpha ? (al / wSum).round().clamp(0, 255) : 255;
       }
-      final (bgR, bgG, bgB) = _backgroundColor(nx, ny);
-      final glyph = _glyphCoverage(nx / 0.92, ny / 0.92, aa / 0.92);
-      out[ptr++] = (bgR * (1.0 - glyph) + 247.0 * glyph).round().clamp(0, 255);
-      out[ptr++] = (bgG * (1.0 - glyph) + 251.0 * glyph).round().clamp(0, 255);
-      out[ptr++] = (bgB * (1.0 - glyph) + 250.0 * glyph).round().clamp(0, 255);
-      out[ptr++] = (maskAlpha * 255.0).round().clamp(0, 255);
     }
+    return RasterImage(outW, outH, out, hasAlpha: hasAlpha);
   }
-  return out;
 }
 
-/// Android Adaptive Icon 前景层（108dp 画布，图形严格落在中心 66dp 安全区内）。
-Uint8List _renderAdaptiveForegroundRgba(int size) {
-  final out = Uint8List(size * size * 4);
-  const safeScale = 0.62;
-  final aa = 2.4 / (size * safeScale);
-  var ptr = 0;
-
-  for (var y = 0; y < size; y++) {
-    final ny = (((y + 0.5) / size) * 2.0 - 1.0) / safeScale;
-    for (var x = 0; x < size; x++) {
-      final nx = (((x + 0.5) / size) * 2.0 - 1.0) / safeScale;
-      final glyph = _glyphCoverage(nx, ny, aa);
-      out[ptr++] = 247;
-      out[ptr++] = 251;
-      out[ptr++] = 250;
-      out[ptr++] = (glyph * 255.0).round().clamp(0, 255);
-    }
-  }
-  return out;
+double _lanczos(double x, double a) {
+  final ax = x.abs();
+  if (ax < 1e-8) return 1;
+  if (ax >= a) return 0;
+  final pix = math.pi * x;
+  return (math.sin(pix) / pix) * (math.sin(pix / a) / (pix / a));
 }
 
-Uint8List _encodePngRgb(int width, int height, Uint8List rgb) =>
-    _encodePng(width, height, rgb, colorType: 2, bytesPerPixel: 3);
-
-Uint8List _encodePngRgba(int width, int height, Uint8List rgba) =>
-    _encodePng(width, height, rgba, colorType: 6, bytesPerPixel: 4);
-
-Uint8List _encodePng(
-  int width,
-  int height,
-  Uint8List pixels, {
-  required int colorType,
-  required int bytesPerPixel,
-}) {
-  final raw = BytesBuilder(copy: false);
-  final stride = width * bytesPerPixel;
+RasterImage decodePng(Uint8List bytes) {
+  if (bytes.length < 8 ||
+      bytes[0] != 137 ||
+      bytes[1] != 80 ||
+      bytes[2] != 78 ||
+      bytes[3] != 71) {
+    throw const FormatException('不是 PNG 文件');
+  }
+  var offset = 8;
+  int? width;
+  int? height;
+  int? colorType;
+  final idat = BytesBuilder(copy: false);
+  while (offset + 8 <= bytes.length) {
+    final len = ByteData.sublistView(bytes, offset, offset + 4).getUint32(0);
+    final type = String.fromCharCodes(bytes.sublist(offset + 4, offset + 8));
+    final start = offset + 8;
+    final end = start + len;
+    if (end + 4 > bytes.length) break;
+    final chunk = bytes.sublist(start, end);
+    if (type == 'IHDR') {
+      final bd = ByteData.sublistView(chunk);
+      width = bd.getUint32(0);
+      height = bd.getUint32(4);
+      final bitDepth = chunk[8];
+      colorType = chunk[9];
+      if (bitDepth != 8 || (colorType != 2 && colorType != 6)) {
+        throw FormatException('仅支持 8-bit RGB/RGBA PNG，实际 colorType=$colorType');
+      }
+    } else if (type == 'IDAT') {
+      idat.add(chunk);
+    } else if (type == 'IEND') {
+      break;
+    }
+    offset = end + 4;
+  }
+  if (width == null || height == null || colorType == null) {
+    throw const FormatException('PNG 缺少 IHDR');
+  }
+  final raw = Uint8List.fromList(zlib.decode(idat.takeBytes()));
+  final bpp = colorType == 6 ? 4 : 3;
+  final stride = width * bpp;
+  final rgba = Uint8List(width * height * 4);
+  var src = 0;
+  final prev = Uint8List(stride);
+  final row = Uint8List(stride);
   for (var y = 0; y < height; y++) {
-    raw.addByte(0); // PNG filter type 0 (None)
-    raw.add(pixels.sublist(y * stride, (y + 1) * stride));
+    final filter = raw[src++];
+    row.setRange(0, stride, raw, src);
+    src += stride;
+    _unfilter(filter, row, prev, bpp);
+    for (var x = 0; x < width; x++) {
+      final i = x * bpp;
+      final o = (y * width + x) * 4;
+      rgba[o] = row[i];
+      rgba[o + 1] = row[i + 1];
+      rgba[o + 2] = row[i + 2];
+      rgba[o + 3] = bpp == 4 ? row[i + 3] : 255;
+    }
+    prev.setAll(0, row);
+  }
+  return RasterImage(width, height, rgba, hasAlpha: colorType == 6);
+}
+
+void _unfilter(int filter, Uint8List row, Uint8List prev, int bpp) {
+  switch (filter) {
+    case 0:
+      return;
+    case 1:
+      for (var i = bpp; i < row.length; i++) {
+        row[i] = (row[i] + row[i - bpp]) & 0xff;
+      }
+    case 2:
+      for (var i = 0; i < row.length; i++) {
+        row[i] = (row[i] + prev[i]) & 0xff;
+      }
+    case 3:
+      for (var i = 0; i < row.length; i++) {
+        final left = i >= bpp ? row[i - bpp] : 0;
+        row[i] = (row[i] + ((left + prev[i]) >> 1)) & 0xff;
+      }
+    case 4:
+      for (var i = 0; i < row.length; i++) {
+        final a = i >= bpp ? row[i - bpp] : 0;
+        final b = prev[i];
+        final c = i >= bpp ? prev[i - bpp] : 0;
+        row[i] = (row[i] + _paeth(a, b, c)) & 0xff;
+      }
+    default:
+      throw FormatException('未知 PNG filter $filter');
+  }
+}
+
+int _paeth(int a, int b, int c) {
+  final p = a + b - c;
+  final pa = (p - a).abs();
+  final pb = (p - b).abs();
+  final pc = (p - c).abs();
+  if (pa <= pb && pa <= pc) return a;
+  if (pb <= pc) return b;
+  return c;
+}
+
+Uint8List encodePngRgb(RasterImage image) {
+  final raw = BytesBuilder(copy: false);
+  for (var y = 0; y < image.height; y++) {
+    raw.addByte(0);
+    for (var x = 0; x < image.width; x++) {
+      final i = (y * image.width + x) * 4;
+      raw.addByte(image.rgba[i]);
+      raw.addByte(image.rgba[i + 1]);
+      raw.addByte(image.rgba[i + 2]);
+    }
   }
   final compressed = zlib.encode(raw.takeBytes());
-
   final png = BytesBuilder(copy: false);
-  // PNG 文件头签名
   png.add(const [137, 80, 78, 71, 13, 10, 26, 10]);
-
   final ihdr = ByteData(13)
-    ..setUint32(0, width)
-    ..setUint32(4, height)
-    ..setUint8(8, 8) // bit depth = 8
-    ..setUint8(9, colorType)
-    ..setUint8(10, 0) // compression
-    ..setUint8(11, 0) // filter
-    ..setUint8(12, 0); // interlace
+    ..setUint32(0, image.width)
+    ..setUint32(4, image.height)
+    ..setUint8(8, 8)
+    ..setUint8(9, 2)
+    ..setUint8(10, 0)
+    ..setUint8(11, 0)
+    ..setUint8(12, 0);
   _writeChunk(png, 'IHDR', ihdr.buffer.asUint8List());
   _writeChunk(png, 'IDAT', Uint8List.fromList(compressed));
   _writeChunk(png, 'IEND', Uint8List(0));
@@ -268,7 +292,6 @@ void _writeChunk(BytesBuilder out, String type, Uint8List data) {
     ..add(typeBytes)
     ..add(data);
   final crc = ByteData(4)..setUint32(0, _crc32(crcInput.takeBytes()));
-
   out
     ..add(len.buffer.asUint8List())
     ..add(typeBytes)
