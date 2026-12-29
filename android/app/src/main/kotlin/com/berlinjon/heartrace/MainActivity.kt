@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Parcelable
 import android.provider.OpenableColumns
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -77,7 +78,11 @@ class MainActivity : AudioServiceActivity() {
     }
 
     @Suppress("DEPRECATION")
-    private fun <T> getParcelableExtraCompat(intent: Intent, name: String, clazz: Class<T>): T? {
+    private fun <T : Parcelable> getParcelableExtraCompat(
+        intent: Intent,
+        name: String,
+        clazz: Class<T>
+    ): T? {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableExtra(name, clazz)
         } else {
@@ -86,7 +91,7 @@ class MainActivity : AudioServiceActivity() {
     }
 
     @Suppress("DEPRECATION")
-    private fun <T> getParcelableArrayListExtraCompat(
+    private fun <T : Parcelable> getParcelableArrayListExtraCompat(
         intent: Intent,
         name: String,
         clazz: Class<T>
