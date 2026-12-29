@@ -41,9 +41,16 @@ keytool -genkey -v \
   -alias heartrace
 ```
 
-### 2. 创建 `android/key.properties`
+### 2. 本地固定签名：`android/key.properties` 或环境变量
 
-在 `android/` 目录下新建 `key.properties`（确认已在 `.gitignore` 中忽略）：
+`android/app/build.gradle.kts` 已支持固定签名。`release` 构建会按以下顺序读取凭据：
+
+1. `android/key.properties`
+2. 环境变量 `ANDROID_KEYSTORE_PATH`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`
+
+本地或普通 PR 环境如果没有提供完整签名文件，会安全回退到 debug 签名，因此 `flutter build apk` 与现有 CI 仍可运行。正式分发请务必提供固定签名。
+
+在 `android/` 目录下新建 `key.properties`（该文件以及 `*.jks`、`*.keystore` 已被 `.gitignore` 忽略，切勿提交）：
 
 ```properties
 storePassword=<你的 keystore 密码>
@@ -52,20 +59,32 @@ keyAlias=heartrace
 storeFile=/绝对路径/heartrace-upload-keystore.jks
 ```
 
-### 3. 配置 `android/app/build.gradle.kts` 正式签名
+也可以不写 `key.properties`，改为导出上述 4 个环境变量后再执行 `flutter build apk --release`。
 
-读取 `android/key.properties` 并在 `android { ... }` 中配置 `signingConfigs.create("release")`，随后将 `buildTypes.release.signingConfig` 指向 `signingConfigs.getByName("release")`（本地无 `key.properties` 时可回退 `debug` 以免影响本地调试）：
+### 3. 配置 GitHub Secrets（自动发布签名 APK 前必做）
 
-```kotlin
-import java.util.Properties
-import java.io.FileInputStream
+在仓库 **Settings → Secrets and variables → Actions** 中新增以下 4 个 Secret。缺少任意一项时，`.github/workflows/android-release.yml` 会报错并中止，避免发布错误签名的安装包。
 
-val keystoreProperties = Properties()
-val keystorePropertiesFile = rootProject.file("key.properties")
-if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
-}
+| Secret | 含义 |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | keystore 文件的 Base64 内容 |
+| `ANDROID_KEYSTORE_PASSWORD` | keystore 密码（`storePassword`） |
+| `ANDROID_KEY_ALIAS` | 密钥别名，例如 `heartrace` |
+| `ANDROID_KEY_PASSWORD` | key 密码（`keyPassword`） |
+
+生成 Base64（Linux / macOS）：
+
+```bash
+base64 -w 0 ~/heartrace-upload-keystore.jks
 ```
+
+macOS 若没有 `-w` 参数，可改用：
+
+```bash
+base64 -i ~/heartrace-upload-keystore.jks | tr -d '\n'
+```
+
+将输出完整粘贴到 `ANDROID_KEYSTORE_BASE64`。不要把 keystore、Base64 内容或密码提交进 Git。
 
 ### 4. 构建 Release 安装包
 
@@ -85,6 +104,31 @@ if (keystorePropertiesFile.exists()) {
   ```
 
 > **Android 后台播放验证**：真机安装后，播放音频并锁屏，确认状态栏出现媒体通知且锁屏控制可正常暂停/继续。`AndroidManifest.xml` 已内置 `FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MEDIA_PLAYBACK` 与 `WAKE_LOCK` 权限。
+
+### 5. 通过 GitHub Releases 发布直链 APK
+
+`.github/workflows/android-release.yml` 会在签名 Secret 齐全时运行 `flutter test` 与 `flutter build apk --release`，并把产物命名为 `HearTrace-<tag>.apk` 后发布到 GitHub Release。下载地址形如：
+
+`https://github.com/Berlinjon/heartrace/releases/download/v1.0.1/HearTrace-v1.0.1.apk`
+
+发布前先按「一、发布前检查清单」更新版本号，并确认 4 个签名 Secret 已配置。
+
+**方式 A：推送 `v*` tag**
+
+```bash
+git checkout main
+git pull origin main
+git tag v1.0.1
+git push origin v1.0.1
+```
+
+**方式 B：手动触发 workflow**
+
+1. 打开仓库 **Actions → Android Release APK → Run workflow**。
+2. 输入 `tag_name`，例如 `v1.0.1`。
+3. 若该 tag 已存在，workflow 会检出对应提交再构建；若尚不存在，会基于当前所选分支构建，并在创建 Release 时生成该 tag。
+
+原有 `.github/workflows/ci.yml` 与 `.github/workflows/android-apk.yml` 保持不变：前者继续做分析和测试，后者继续产出 debug APK artifact。
 
 ---
 
