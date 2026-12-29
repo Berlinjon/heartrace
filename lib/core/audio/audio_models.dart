@@ -15,6 +15,66 @@ const List<double> kPlaybackSpeedPresets = [
 /// 快退 / 快进默认步长（锁屏控制与播放页共用）。
 const Duration kSeekStep = Duration(seconds: 5);
 
+/// 字幕时间轴整体微调范围（±30 秒）与默认步进（0.5 秒）。
+const int kMinSubtitleOffsetMs = -30000;
+const int kMaxSubtitleOffsetMs = 30000;
+const int kSubtitleOffsetStepMs = 500;
+
+/// 将字幕时间偏移限制在合法范围内（单位：毫秒）。
+int clampSubtitleOffsetMs(int offsetMs) =>
+    offsetMs.clamp(kMinSubtitleOffsetMs, kMaxSubtitleOffsetMs);
+
+/// 将字幕时间偏移格式化为如 `+0.5s`、`-1.0s`、`0.0s`。
+String formatSubtitleOffset(int offsetMs) {
+  final seconds = offsetMs / 1000.0;
+  final sign = offsetMs > 0 ? '+' : '';
+  return '$sign${seconds.toStringAsFixed(1)}s';
+}
+
+/// 句间跟读停顿模式。
+enum SentencePauseMode {
+  off('关闭'),
+  seconds1_5('停顿 1.5s'),
+  seconds3('停顿 3s'),
+  matchCue('等时长'),
+  autoPause('播完暂停');
+
+  const SentencePauseMode(this.label);
+
+  final String label;
+
+  bool get isEnabled => this != off;
+
+  /// 计算指定句长对应的自动停顿时间；`off` / `autoPause` 返回 `null`。
+  Duration? pauseDurationFor(int cueDurationMs) {
+    return switch (this) {
+      SentencePauseMode.off || SentencePauseMode.autoPause => null,
+      SentencePauseMode.seconds1_5 => const Duration(milliseconds: 1500),
+      SentencePauseMode.seconds3 => const Duration(seconds: 3),
+      SentencePauseMode.matchCue => Duration(
+        milliseconds: cueDurationMs.clamp(1000, 10000),
+      ),
+    };
+  }
+}
+
+/// 睡眠定时预设。
+enum SleepTimerPreset {
+  off('关闭', null),
+  min15('15 分钟', Duration(minutes: 15)),
+  min30('30 分钟', Duration(minutes: 30)),
+  min45('45 分钟', Duration(minutes: 45)),
+  min60('60 分钟', Duration(minutes: 60)),
+  endOfTrack('播完本篇', null);
+
+  const SleepTimerPreset(this.label, this.duration);
+
+  final String label;
+  final Duration? duration;
+
+  bool get isActive => this != off;
+}
+
 /// 将倍速限制在 [0.5, 2.0] 范围内并保留两位小数。
 double clampPlaybackSpeed(double speed) {
   if (speed.isNaN || speed.isInfinite) return kDefaultPlaybackSpeed;

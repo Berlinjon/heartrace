@@ -53,6 +53,18 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     );
   }
 
+  Future<void> _showToolsSheet(
+    BuildContext context, {
+    required bool hasSubtitles,
+  }) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _PlayerToolsSheet(hasSubtitles: hasSubtitles),
+    );
+  }
+
   Future<void> _toggleSentenceFavorite(
     PlaybackTrack track,
     TimedSubtitle cue,
@@ -129,6 +141,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         ? const AsyncValue<List<TimedSubtitle>>.data([])
         : ref.watch(mediaSubtitlesProvider(track.mediaId));
     final cues = subtitlesAsync.asData?.value ?? const <TimedSubtitle>[];
+    ctl.setActiveCues(cues);
     final hasSubtitles = cues.isNotEmpty;
     final favoritedStartMs = track == null
         ? const <int>{}
@@ -137,6 +150,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                   .asData
                   ?.value ??
               const <int>{});
+    final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
@@ -146,6 +160,33 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
           overflow: TextOverflow.ellipsis,
         ),
         centerTitle: true,
+        actions: [
+          IconButton(
+            key: const ValueKey('player_tools_btn'),
+            tooltip: '精听工具',
+            onPressed: () =>
+                unawaited(_showToolsSheet(context, hasSubtitles: hasSubtitles)),
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                const Icon(Icons.tune),
+                if (state.hasAnyToolActive)
+                  Positioned(
+                    right: -2,
+                    top: -2,
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: colors.primary,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
       ),
       body: SafeArea(
         child: Column(
@@ -190,16 +231,48 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                           children: [
                             Padding(
                               padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                              child: _SubtitleModeBar(
-                                mode: state.subtitleMode,
-                                onChanged: (m) =>
-                                    unawaited(ctl.setSubtitleMode(m)),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Flexible(
+                                    child: _SubtitleModeBar(
+                                      mode: state.subtitleMode,
+                                      onChanged: (m) =>
+                                          unawaited(ctl.setSubtitleMode(m)),
+                                    ),
+                                  ),
+                                  if (state.subtitleMode ==
+                                      SubtitleDisplayMode.bilingual) ...[
+                                    const SizedBox(width: 8),
+                                    IconButton.filledTonal(
+                                      key: const ValueKey(
+                                        'toggle_zh_spoiler_btn',
+                                      ),
+                                      tooltip: state.hideChineseSpoiler
+                                          ? '关闭中文防剧透（显示全部中文）'
+                                          : '开启中文防剧透（默认隐藏中文，点按单句显示）',
+                                      isSelected: state.hideChineseSpoiler,
+                                      visualDensity: VisualDensity.compact,
+                                      icon: const Icon(
+                                        Icons.visibility_off_outlined,
+                                        size: 18,
+                                      ),
+                                      selectedIcon: const Icon(
+                                        Icons.visibility_off,
+                                        size: 18,
+                                      ),
+                                      onPressed: ctl.toggleChineseSpoiler,
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
                             Expanded(
                               child: SubtitleSyncView(
                                 cues: loadedCues,
                                 mode: state.subtitleMode,
+                                subtitleOffsetMs: state.subtitleOffsetMs,
+                                hideChineseSpoiler: state.hideChineseSpoiler,
                                 favoritedStartMs: favoritedStartMs,
                                 onCueTap: (cue) {
                                   final idx = loadedCues.indexOf(cue);
@@ -236,6 +309,16 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (state.hasAnyToolActive || state.isSentencePausing)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: _ActiveToolsStatusStrip(
+                        state: state,
+                        onOpenTools: () => unawaited(
+                          _showToolsSheet(context, hasSubtitles: hasSubtitles),
+                        ),
+                      ),
+                    ),
                   if (state.loopRange != null || state.hasAbPendingA)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
@@ -1054,6 +1137,221 @@ class _WordCollectSheetState extends ConsumerState<_WordCollectSheet> {
               onPressed: _selectedWord == null || _saving ? null : _save,
               child: const Text('收藏生词'),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ActiveToolsStatusStrip extends StatelessWidget {
+  const _ActiveToolsStatusStrip({
+    required this.state,
+    required this.onOpenTools,
+  });
+
+  final PlayerState state;
+  final VoidCallback onOpenTools;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    final tags = <String>[];
+    if (state.isSentencePausing) {
+      tags.add('跟读留白中...');
+    } else if (state.sentencePauseMode.isEnabled) {
+      tags.add('跟读：${state.sentencePauseMode.label}');
+    }
+    if (state.sleepTimerPreset == SleepTimerPreset.endOfTrack) {
+      tags.add('定时：播完本篇');
+    } else if (state.sleepTimerRemaining != null) {
+      tags.add('定时：${formatDuration(state.sleepTimerRemaining!)}');
+    }
+    if (state.subtitleOffsetMs != 0) {
+      tags.add('字幕 ${formatSubtitleOffset(state.subtitleOffsetMs)}');
+    }
+    if (tags.isEmpty) return const SizedBox.shrink();
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: InkWell(
+        key: const ValueKey('active_tools_status_strip'),
+        borderRadius: BorderRadius.circular(8),
+        onTap: onOpenTools,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              for (final tag in tags)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.primaryContainer.withValues(alpha: 0.7),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    tag,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.onPrimaryContainer,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PlayerToolsSheet extends ConsumerWidget {
+  const _PlayerToolsSheet({required this.hasSubtitles});
+
+  final bool hasSubtitles;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(playerControllerProvider);
+    final ctl = ref.read(playerControllerProvider.notifier);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('精听工具', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 16),
+            Text(
+              '句间跟读停顿',
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '每播完一句自动留白或暂停，方便跟读模仿',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final mode in SentencePauseMode.values)
+                  ChoiceChip(
+                    key: ValueKey('sentence_pause_${mode.name}'),
+                    label: Text(mode.label),
+                    selected: state.sentencePauseMode == mode,
+                    showCheckmark: false,
+                    onSelected: (_) => ctl.setSentencePauseMode(mode),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                Text(
+                  '睡眠定时',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                if (state.sleepTimerRemaining != null) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    '剩余 ${formatDuration(state.sleepTimerRemaining!)}',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: colors.primary,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final preset in SleepTimerPreset.values)
+                  ChoiceChip(
+                    key: ValueKey('sleep_timer_${preset.name}'),
+                    label: Text(preset.label),
+                    selected: state.sleepTimerPreset == preset,
+                    showCheckmark: false,
+                    onSelected: (_) => ctl.setSleepTimer(preset),
+                  ),
+              ],
+            ),
+            if (hasSubtitles) ...[
+              const SizedBox(height: 18),
+              Text(
+                '字幕时间微调',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '字幕快了点「延后」，字幕慢了点「提前」，按当前音频自动记忆',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  OutlinedButton(
+                    key: const ValueKey('subtitle_offset_minus'),
+                    onPressed: () => unawaited(
+                      ctl.adjustSubtitleOffsetMs(-kSubtitleOffsetStepMs),
+                    ),
+                    child: const Text('提前 0.5s'),
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: Text(
+                        formatSubtitleOffset(state.subtitleOffsetMs),
+                        key: const ValueKey('subtitle_offset_value'),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ),
+                  OutlinedButton(
+                    key: const ValueKey('subtitle_offset_plus'),
+                    onPressed: () => unawaited(
+                      ctl.adjustSubtitleOffsetMs(kSubtitleOffsetStepMs),
+                    ),
+                    child: const Text('延后 0.5s'),
+                  ),
+                  const SizedBox(width: 6),
+                  TextButton(
+                    key: const ValueKey('subtitle_offset_reset'),
+                    onPressed: state.subtitleOffsetMs == 0
+                        ? null
+                        : () => unawaited(ctl.setSubtitleOffsetMs(0)),
+                    child: const Text('重置'),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),

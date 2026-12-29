@@ -21,6 +21,8 @@ class SubtitleSyncView extends ConsumerStatefulWidget {
     required this.cues,
     required this.mode,
     required this.onCueTap,
+    this.subtitleOffsetMs = 0,
+    this.hideChineseSpoiler = false,
     this.favoritedStartMs = const {},
     this.onToggleSentenceFavorite,
     this.onCollectWord,
@@ -29,6 +31,8 @@ class SubtitleSyncView extends ConsumerStatefulWidget {
   final List<TimedSubtitle> cues;
   final SubtitleDisplayMode mode;
   final ValueChanged<TimedSubtitle> onCueTap;
+  final int subtitleOffsetMs;
+  final bool hideChineseSpoiler;
   final Set<int> favoritedStartMs;
   final ValueChanged<TimedSubtitle>? onToggleSentenceFavorite;
   final ValueChanged<TimedSubtitle>? onCollectWord;
@@ -41,6 +45,7 @@ class _SubtitleSyncViewState extends ConsumerState<SubtitleSyncView> {
   final ScrollController _scrollController = ScrollController();
   final Map<int, GlobalKey> _itemKeys = {};
   final Map<int, double> _itemHeights = {};
+  final Set<int> _revealedCueIndices = {};
 
   bool _autoFollow = true;
   int _lastActiveIndex = -1;
@@ -53,11 +58,16 @@ class _SubtitleSyncViewState extends ConsumerState<SubtitleSyncView> {
     if (!identical(oldWidget.cues, widget.cues)) {
       _itemKeys.clear();
       _itemHeights.clear();
+      _revealedCueIndices.clear();
       _autoFollow = true;
       _lastActiveIndex = -1;
-    } else if (oldWidget.mode != widget.mode) {
-      // 切换双语/单语会改变每行高度，清空高度缓存以便下次估算更准确。
+    } else if (oldWidget.mode != widget.mode ||
+        oldWidget.hideChineseSpoiler != widget.hideChineseSpoiler) {
+      // 切换双语/单语或防剧透状态会改变每行高度，清空高度缓存以便下次估算更准确。
       _itemHeights.clear();
+      if (!widget.hideChineseSpoiler) {
+        _revealedCueIndices.clear();
+      }
     }
   }
 
@@ -162,10 +172,9 @@ class _SubtitleSyncViewState extends ConsumerState<SubtitleSyncView> {
       playerControllerProvider.select((s) => s.position),
     );
     final effectivePos = streamPos ?? fallbackPos;
-    final activeIndex = findActiveCueIndex(
-      widget.cues,
-      effectivePos.inMilliseconds,
-    );
+    final effectivePositionMs =
+        effectivePos.inMilliseconds - widget.subtitleOffsetMs;
+    final activeIndex = findActiveCueIndex(widget.cues, effectivePositionMs);
 
     if (activeIndex != _lastActiveIndex) {
       _lastActiveIndex = activeIndex;
@@ -191,6 +200,11 @@ class _SubtitleSyncViewState extends ConsumerState<SubtitleSyncView> {
               final isActive = index == activeIndex;
               final isFavorited = widget.favoritedStartMs.contains(cue.startMs);
               final hasEnglishWords = extractEnglishWords(cue.en).isNotEmpty;
+              final spoilerEnabled =
+                  widget.hideChineseSpoiler &&
+                  widget.mode == SubtitleDisplayMode.bilingual;
+              final isChineseHidden =
+                  spoilerEnabled && !_revealedCueIndices.contains(cue.idx);
               return KeyedSubtree(
                 key: _keyFor(index),
                 child: _SubtitleCueTile(
@@ -198,7 +212,17 @@ class _SubtitleSyncViewState extends ConsumerState<SubtitleSyncView> {
                   mode: widget.mode,
                   fontScale: fontSize.scaleFactor,
                   isActive: isActive,
-                  positionMs: effectivePos.inMilliseconds,
+                  positionMs: effectivePositionMs,
+                  isChineseHidden: isChineseHidden,
+                  onToggleRevealChinese: spoilerEnabled
+                      ? () {
+                          setState(() {
+                            if (!_revealedCueIndices.add(cue.idx)) {
+                              _revealedCueIndices.remove(cue.idx);
+                            }
+                          });
+                        }
+                      : null,
                   isFavorited: isFavorited,
                   onTap: () {
                     if (!_autoFollow) {
@@ -243,8 +267,10 @@ class _SubtitleCueTile extends StatelessWidget {
     required this.fontScale,
     required this.isActive,
     required this.positionMs,
+    required this.isChineseHidden,
     required this.isFavorited,
     required this.onTap,
+    this.onToggleRevealChinese,
     this.onToggleFavorite,
     this.onCollectWord,
   });
@@ -254,8 +280,10 @@ class _SubtitleCueTile extends StatelessWidget {
   final double fontScale;
   final bool isActive;
   final int positionMs;
+  final bool isChineseHidden;
   final bool isFavorited;
   final VoidCallback onTap;
+  final VoidCallback? onToggleRevealChinese;
   final VoidCallback? onToggleFavorite;
   final VoidCallback? onCollectWord;
 
@@ -316,6 +344,59 @@ class _SubtitleCueTile extends StatelessWidget {
       ),
       style: baseStyle,
     );
+  }
+
+  Widget _buildChineseArea({
+    required String zhText,
+    required TextStyle? zhStyle,
+    required ColorScheme colors,
+    required ThemeData theme,
+  }) {
+    if (isChineseHidden && zhText.isNotEmpty) {
+      return InkWell(
+        key: ValueKey('reveal_zh_${cue.idx}'),
+        borderRadius: BorderRadius.circular(8),
+        onTap: onToggleRevealChinese,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerHighest.withValues(alpha: 0.7),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.visibility_outlined,
+                size: 14,
+                color: colors.onSurfaceVariant,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                '点击显示译文',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final textWidget = Text(
+      zhText.isNotEmpty ? zhText : '（本句无中文字幕）',
+      style: zhStyle,
+    );
+    if (onToggleRevealChinese != null && zhText.isNotEmpty) {
+      return GestureDetector(
+        key: ValueKey('hide_zh_${cue.idx}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: onToggleRevealChinese,
+        child: textWidget,
+      );
+    }
+    return textWidget;
   }
 
   @override
@@ -389,9 +470,9 @@ class _SubtitleCueTile extends StatelessWidget {
                         if (showZh &&
                             (mode == SubtitleDisplayMode.chineseOnly ||
                                 zhText.isNotEmpty))
-                          Text(
-                            zhText.isNotEmpty ? zhText : '（本句无中文字幕）',
-                            style: theme.textTheme.bodyMedium?.copyWith(
+                          _buildChineseArea(
+                            zhText: zhText,
+                            zhStyle: theme.textTheme.bodyMedium?.copyWith(
                               fontSize: zhFontSize,
                               fontWeight:
                                   isActive &&
@@ -405,6 +486,8 @@ class _SubtitleCueTile extends StatelessWidget {
                                   : colors.onSurfaceVariant,
                               height: 1.35,
                             ),
+                            colors: colors,
+                            theme: theme,
                           ),
                       ],
                     ),

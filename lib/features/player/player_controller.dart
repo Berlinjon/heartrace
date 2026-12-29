@@ -34,6 +34,11 @@ class PlayerController extends Notifier<PlayerState> {
   bool _loopSeeking = false;
   bool _disposed = false;
 
+  List<TimedSubtitle> _activeCues = const [];
+  int _lastPausedCueIdx = -1;
+  Timer? _sentencePauseTimer;
+  Timer? _sleepTimer;
+
   /// 稳定的高频实时进度广播流：切歌期间不断开，供 M3 字幕同步高亮订阅。
   Stream<Duration> get positionStream => _positionController.stream;
 
@@ -42,6 +47,39 @@ class PlayerController extends Notifier<PlayerState> {
     _latestPosition = next.position;
     _latestStatus = next.status;
     state = next;
+  }
+
+  void _cancelSentencePause({bool updateState = true}) {
+    _sentencePauseTimer?.cancel();
+    _sentencePauseTimer = null;
+    if (updateState && !_disposed && state.isSentencePausing) {
+      _setState(state.copyWith(isSentencePausing: false));
+    }
+  }
+
+  void _cancelSleepTimer({bool updateState = true}) {
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    if (updateState && !_disposed && state.hasSleepTimer) {
+      _setState(
+        state.copyWith(
+          sleepTimerPreset: SleepTimerPreset.off,
+          clearSleepTimerRemaining: true,
+        ),
+      );
+    }
+  }
+
+  int _effectiveSubtitlePositionMs(Duration pos) =>
+      pos.inMilliseconds - state.subtitleOffsetMs;
+
+  Duration _cueAudioTime(Duration rawCueTime) {
+    final shiftedMs = rawCueTime.inMilliseconds + state.subtitleOffsetMs;
+    var target = Duration(milliseconds: shiftedMs < 0 ? 0 : shiftedMs);
+    if (state.duration > Duration.zero && target > state.duration) {
+      target = state.duration;
+    }
+    return target;
   }
 
   @override
@@ -56,6 +94,8 @@ class PlayerController extends Notifier<PlayerState> {
 
     ref.onDispose(() {
       _disposed = true;
+      _cancelSentencePause(updateState: false);
+      _cancelSleepTimer(updateState: false);
       final mediaId = _activeMediaId;
       if (mediaId != null && _latestStatus != PlaybackStatus.completed) {
         unawaited(_storage.savePosition(mediaId, _latestPosition));
@@ -95,10 +135,17 @@ class PlayerController extends Notifier<PlayerState> {
 
     if (snap.status == PlaybackStatus.completed &&
         previousStatus != PlaybackStatus.completed) {
-      final loop = state.loopRange;
-      if (loop != null) {
-        unawaited(_onLoopBoundaryReached(loop, resumeAfterLoop: true));
-        return;
+      _cancelSentencePause();
+      if (state.sleepTimerPreset == SleepTimerPreset.endOfTrack) {
+        _cancelSleepTimer();
+        _completedLoopCount = 0;
+        _setState(state.copyWith(clearLoopRange: true));
+      } else {
+        final loop = state.loopRange;
+        if (loop != null) {
+          unawaited(_onLoopBoundaryReached(loop, resumeAfterLoop: true));
+          return;
+        }
       }
       final track = state.currentTrack;
       if (track != null) {
@@ -132,7 +179,46 @@ class PlayerController extends Notifier<PlayerState> {
     final loop = state.loopRange;
     if (loop != null && state.playing && loop.hasReachedEnd(pos)) {
       unawaited(_onLoopBoundaryReached(loop));
+      return;
     }
+
+    if (loop == null &&
+        state.playing &&
+        state.sentencePauseMode.isEnabled &&
+        !state.isSentencePausing &&
+        _activeCues.isNotEmpty) {
+      final effectiveMs = _effectiveSubtitlePositionMs(pos);
+      final cueIdx = findActiveCueIndex(_activeCues, effectiveMs);
+      if (cueIdx >= 0) {
+        final cue = _activeCues[cueIdx];
+        if (cue.endMs > cue.startMs &&
+            effectiveMs >= cue.endMs &&
+            cueIdx != _lastPausedCueIdx) {
+          _lastPausedCueIdx = cueIdx;
+          unawaited(_triggerSentencePause(cue));
+        }
+      }
+    }
+  }
+
+  Future<void> _triggerSentencePause(TimedSubtitle cue) async {
+    if (_disposed) return;
+    final pauseDuration = state.sentencePauseMode.pauseDurationFor(
+      cue.endMs - cue.startMs,
+    );
+    await _engine.pause();
+    if (_disposed) return;
+    if (pauseDuration == null) {
+      return;
+    }
+    _setState(state.copyWith(isSentencePausing: true));
+    _sentencePauseTimer?.cancel();
+    _sentencePauseTimer = Timer(pauseDuration, () {
+      _sentencePauseTimer = null;
+      if (_disposed || !state.isSentencePausing) return;
+      _setState(state.copyWith(isSentencePausing: false));
+      unawaited(_engine.play());
+    });
   }
 
   Future<void> _onLoopBoundaryReached(
@@ -164,10 +250,13 @@ class PlayerController extends Notifier<PlayerState> {
   }
 
   Duration _safeCueEnd(TimedSubtitle cue, {TimedSubtitle? nextCue}) {
-    if (cue.endMs > cue.startMs) return cue.end;
-    if (nextCue != null && nextCue.startMs > cue.startMs) return nextCue.start;
-    if (state.duration > cue.start) return state.duration;
-    return cue.start + const Duration(seconds: 3);
+    if (cue.endMs > cue.startMs) return _cueAudioTime(cue.end);
+    if (nextCue != null && nextCue.startMs > cue.startMs) {
+      return _cueAudioTime(nextCue.start);
+    }
+    final start = _cueAudioTime(cue.start);
+    if (state.duration > start) return state.duration;
+    return start + const Duration(seconds: 3);
   }
 
   /// 打开并加载一条音频，默认自动恢复上次进度、倍速与字幕显示模式偏好；
@@ -197,11 +286,14 @@ class PlayerController extends Notifier<PlayerState> {
       await _storage.savePosition(current.mediaId, state.position);
     }
 
+    _cancelSentencePause();
+    _lastPausedCueIdx = -1;
     _completedLoopCount = 0;
     final targetPos =
         startPosition ?? await _storage.loadPosition(track.mediaId);
     final savedSpeed = await _storage.loadSpeed();
     final savedSubtitleMode = await _storage.loadSubtitleMode();
+    final savedOffsetMs = await _storage.loadSubtitleOffsetMs(track.mediaId);
     if (!savedSubtitleMode.isHidden) {
       _lastVisibleSubtitleMode = savedSubtitleMode;
     }
@@ -214,6 +306,7 @@ class PlayerController extends Notifier<PlayerState> {
         position: targetPos,
         speed: savedSpeed,
         subtitleMode: savedSubtitleMode,
+        subtitleOffsetMs: savedOffsetMs,
         clearLoopRange: true,
         clearAbStart: true,
         clearError: true,
@@ -254,6 +347,7 @@ class PlayerController extends Notifier<PlayerState> {
           duration: duration ?? state.duration,
           speed: savedSpeed,
           subtitleMode: savedSubtitleMode,
+          subtitleOffsetMs: savedOffsetMs,
           clearError: true,
         ),
       );
@@ -292,6 +386,7 @@ class PlayerController extends Notifier<PlayerState> {
 
   Future<void> play() async {
     if (!state.hasTrack) return;
+    _cancelSentencePause();
     if (state.status == PlaybackStatus.completed) {
       await _engine.seek(Duration.zero);
     }
@@ -299,6 +394,7 @@ class PlayerController extends Notifier<PlayerState> {
   }
 
   Future<void> pause() async {
+    _cancelSentencePause();
     await _engine.pause();
     final track = state.currentTrack;
     if (track != null) {
@@ -311,6 +407,8 @@ class PlayerController extends Notifier<PlayerState> {
   Future<void> togglePlayPause() => state.playing ? pause() : play();
 
   Future<void> seek(Duration position) async {
+    _cancelSentencePause();
+    _lastPausedCueIdx = -1;
     var target = position.isNegative ? Duration.zero : position;
     if (state.duration > Duration.zero && target > state.duration) {
       target = state.duration;
@@ -336,12 +434,13 @@ class PlayerController extends Notifier<PlayerState> {
     TimedSubtitle? nextCue,
   }) async {
     if (!state.hasTrack) return;
+    final cueStart = _cueAudioTime(cue.start);
     if (state.isSingleCueLooping) {
       _completedLoopCount = 0;
       _setState(
         state.copyWith(
           loopRange: LoopRange.singleCue(
-            start: cue.start,
+            start: cueStart,
             end: _safeCueEnd(cue, nextCue: nextCue),
             maxRepeats: state.singleCueMaxRepeats,
           ),
@@ -349,7 +448,7 @@ class PlayerController extends Notifier<PlayerState> {
         ),
       );
     }
-    await seek(cue.start);
+    await seek(cueStart);
     if (playIfPaused && !state.playing) {
       await play();
     }
@@ -358,7 +457,10 @@ class PlayerController extends Notifier<PlayerState> {
   /// 跳到上一句起始时间（首句不越界）；若开启单句循环则同步更新循环区间。
   Future<void> previousCue(List<TimedSubtitle> cues) async {
     if (!state.hasTrack || cues.isEmpty) return;
-    final currentIdx = findActiveCueIndex(cues, state.position.inMilliseconds);
+    final currentIdx = findActiveCueIndex(
+      cues,
+      _effectiveSubtitlePositionMs(state.position),
+    );
     final targetIdx = currentIdx <= 0 ? 0 : currentIdx - 1;
     final next = targetIdx + 1 < cues.length ? cues[targetIdx + 1] : null;
     await seekToCue(cues[targetIdx], nextCue: next);
@@ -367,7 +469,10 @@ class PlayerController extends Notifier<PlayerState> {
   /// 跳到下一句起始时间（末句不越界）；若开启单句循环则同步更新循环区间。
   Future<void> nextCue(List<TimedSubtitle> cues) async {
     if (!state.hasTrack || cues.isEmpty) return;
-    final currentIdx = findActiveCueIndex(cues, state.position.inMilliseconds);
+    final currentIdx = findActiveCueIndex(
+      cues,
+      _effectiveSubtitlePositionMs(state.position),
+    );
     final targetIdx = currentIdx < 0
         ? 0
         : (currentIdx >= cues.length - 1 ? cues.length - 1 : currentIdx + 1);
@@ -382,16 +487,20 @@ class PlayerController extends Notifier<PlayerState> {
       clearLoopRange();
       return;
     }
-    final activeIdx = findActiveCueIndex(cues, state.position.inMilliseconds);
+    final activeIdx = findActiveCueIndex(
+      cues,
+      _effectiveSubtitlePositionMs(state.position),
+    );
     final targetIdx = activeIdx < 0 ? 0 : activeIdx;
     final cue = cues[targetIdx];
+    final start = _cueAudioTime(cue.start);
     final end = _safeCueEnd(
       cue,
       nextCue: targetIdx + 1 < cues.length ? cues[targetIdx + 1] : null,
     );
-    final outsideRange = state.position < cue.start || state.position >= end;
+    final outsideRange = state.position < start || state.position >= end;
     await setSingleCueLoop(
-      start: cue.start,
+      start: start,
       end: end,
       maxRepeats: state.singleCueMaxRepeats,
       seekToStart: outsideRange,
@@ -501,31 +610,139 @@ class PlayerController extends Notifier<PlayerState> {
     if (track != null && state.status != PlaybackStatus.completed) {
       await _storage.savePosition(track.mediaId, state.position);
     }
+    _cancelSentencePause(updateState: false);
+    _cancelSleepTimer(updateState: false);
+    _lastPausedCueIdx = -1;
     _completedLoopCount = 0;
     await _engine.stop();
     _setState(
       PlayerState(
         speed: state.speed,
         subtitleMode: state.subtitleMode,
+        hideChineseSpoiler: state.hideChineseSpoiler,
+        sentencePauseMode: state.sentencePauseMode,
         singleCueMaxRepeats: state.singleCueMaxRepeats,
       ),
     );
   }
 
-  /// 资料库删除音频时调用：清除已存进度，若正是当前曲目则停止播放。
+  /// 资料库删除音频时调用：清除已存进度与字幕偏移，若正是当前曲目则停止播放。
   Future<void> handleMediaDeleted(int mediaId) async {
     await _storage.removePosition(mediaId);
+    await _storage.removeSubtitleOffsetMs(mediaId);
     if (state.currentTrack?.mediaId == mediaId) {
+      _cancelSentencePause(updateState: false);
+      _cancelSleepTimer(updateState: false);
+      _lastPausedCueIdx = -1;
       _completedLoopCount = 0;
       await _engine.stop();
       _setState(
         PlayerState(
           speed: state.speed,
           subtitleMode: state.subtitleMode,
+          hideChineseSpoiler: state.hideChineseSpoiler,
+          sentencePauseMode: state.sentencePauseMode,
           singleCueMaxRepeats: state.singleCueMaxRepeats,
         ),
       );
     }
+  }
+
+  // ---- P0 精听辅助工具（字幕偏移 / 中文防剧透 / 句间跟读停顿 / 睡眠定时） ----
+
+  /// 同步当前音频的字幕列表，供句间跟读停顿检测句末边界。
+  void setActiveCues(List<TimedSubtitle> cues) {
+    if (identical(_activeCues, cues)) return;
+    _activeCues = cues;
+    _lastPausedCueIdx = -1;
+  }
+
+  /// 设置当前音频的字幕整体时间偏移（毫秒）并持久化。
+  Future<void> setSubtitleOffsetMs(int offsetMs) async {
+    final clamped = clampSubtitleOffsetMs(offsetMs);
+    final track = state.currentTrack;
+    if (track != null) {
+      await _storage.saveSubtitleOffsetMs(track.mediaId, clamped);
+    }
+    _lastPausedCueIdx = -1;
+    _setState(state.copyWith(subtitleOffsetMs: clamped));
+  }
+
+  /// 按步进微调字幕整体时间偏移（如 `-500` 提前 0.5 秒，`+500` 延后 0.5 秒）。
+  Future<void> adjustSubtitleOffsetMs(int deltaMs) =>
+      setSubtitleOffsetMs(state.subtitleOffsetMs + deltaMs);
+
+  /// 开关双语模式下的单句中文防剧透（默认隐藏中文，点按单句显示）。
+  void toggleChineseSpoiler() => setChineseSpoiler(!state.hideChineseSpoiler);
+
+  void setChineseSpoiler(bool enabled) {
+    if (state.hideChineseSpoiler == enabled) return;
+    _setState(state.copyWith(hideChineseSpoiler: enabled));
+  }
+
+  /// 设置句间跟读停顿模式。
+  void setSentencePauseMode(SentencePauseMode mode) {
+    _cancelSentencePause(updateState: false);
+    _lastPausedCueIdx = -1;
+    _setState(
+      state.copyWith(sentencePauseMode: mode, isSentencePausing: false),
+    );
+  }
+
+  /// 设置睡眠定时（`off` 取消，`endOfTrack` 播完本篇停止，或按倒计时自动暂停）。
+  /// [customDuration] 仅用于测试加速验证。
+  void setSleepTimer(SleepTimerPreset preset, {Duration? customDuration}) {
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+
+    if (preset == SleepTimerPreset.off) {
+      _setState(
+        state.copyWith(
+          sleepTimerPreset: SleepTimerPreset.off,
+          clearSleepTimerRemaining: true,
+        ),
+      );
+      return;
+    }
+
+    if (preset == SleepTimerPreset.endOfTrack) {
+      _setState(
+        state.copyWith(
+          sleepTimerPreset: SleepTimerPreset.endOfTrack,
+          clearSleepTimerRemaining: true,
+        ),
+      );
+      return;
+    }
+
+    final initial = customDuration ?? preset.duration!;
+    _setState(
+      state.copyWith(sleepTimerPreset: preset, sleepTimerRemaining: initial),
+    );
+    _sleepTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (_disposed) {
+        timer.cancel();
+        return;
+      }
+      final current = state.sleepTimerRemaining;
+      if (current == null || current <= const Duration(seconds: 1)) {
+        timer.cancel();
+        _sleepTimer = null;
+        _setState(
+          state.copyWith(
+            sleepTimerPreset: SleepTimerPreset.off,
+            clearSleepTimerRemaining: true,
+          ),
+        );
+        unawaited(pause());
+        return;
+      }
+      _setState(
+        state.copyWith(
+          sleepTimerRemaining: current - const Duration(seconds: 1),
+        ),
+      );
+    });
   }
 
   // ---- 片段循环底层接口（单句循环 / AB 复读共用） ----
