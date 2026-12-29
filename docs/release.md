@@ -1,6 +1,12 @@
-# 听见（tingjian）内测与发布指南
+# 听迹 · HearTrace 内测与发布指南
 
-本文档记录「听见」在 Android 与 iOS 平台的签名、打包与内测发布流程。
+本文档记录「听迹 · HearTrace」在 Android 与 iOS 平台的签名、打包与内测发布流程。
+
+仓库：[https://github.com/Berlinjon/heartrace](https://github.com/Berlinjon/heartrace)  
+官网：[https://heartrace.app](https://heartrace.app)  
+包名：Android `applicationId` 与 iOS Bundle Identifier 均为 `com.berlinjon.heartrace`。
+
+当前内置 `sample_en.mp3` 为内测阶段由 ElevenLabs 免费套餐生成，正式商用上架 App Store / Google Play 前需替换为具备商业授权的录音或付费 TTS 版本。
 
 ---
 
@@ -18,7 +24,7 @@
    ```
 3. **合规与离线核查**：
    - 新增第三方依赖均已登记至 `docs/licenses.md` 与 `lib/features/settings/open_source_licenses.dart`。
-   - 确认隐私政策文案、应用显示名（「听见」）与双端图标已就绪。
+   - 确认隐私政策文案、应用显示名（中文「听迹」、英文「HearTrace」）与双端图标已就绪。
 
 ---
 
@@ -30,9 +36,9 @@
 
 ```bash
 keytool -genkey -v \
-  -keystore ~/tingjian-upload-keystore.jks \
+  -keystore ~/heartrace-upload-keystore.jks \
   -keyalg RSA -keysize 2048 -validity 10000 \
-  -alias tingjian
+  -alias heartrace
 ```
 
 ### 2. 创建 `android/key.properties`
@@ -42,8 +48,8 @@ keytool -genkey -v \
 ```properties
 storePassword=<你的 keystore 密码>
 keyPassword=<你的 key 密码>
-keyAlias=tingjian
-storeFile=/绝对路径/tingjian-upload-keystore.jks
+keyAlias=heartrace
+storeFile=/绝对路径/heartrace-upload-keystore.jks
 ```
 
 ### 3. 配置 `android/app/build.gradle.kts` 正式签名
@@ -97,7 +103,7 @@ if (keystorePropertiesFile.exists()) {
    ```
 2. 选中左侧 `Runner` target → **Signing & Capabilities**：
    - 勾选 **Automatically manage signing**，选择你的 **Team**。
-   - 确认 **Bundle Identifier**（例如 `com.berlinjon.tingjian`）在开发者账号下唯一。
+   - 确认 **Bundle Identifier**（例如 `com.berlinjon.heartrace`）在开发者账号下唯一。
    - 确认 **Background Modes** 已包含 **Audio, AirPlay, and Picture in Picture**（仓库内 `ios/Runner/Info.plist` 已配置 `UIBackgroundModes: audio`）。
 
 ### 2. 真机安装验证

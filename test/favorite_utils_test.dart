@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tingjian/core/database/app_database.dart';
-import 'package:tingjian/features/favorites/favorite_utils.dart';
+import 'package:heartrace/core/database/app_database.dart';
+import 'package:heartrace/features/favorites/favorite_utils.dart';
 
 void main() {
   group('extractEnglishWords', () {

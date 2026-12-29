@@ -19,6 +19,6 @@ jobs:
       - run: flutter build apk --debug
       - uses: actions/upload-artifact@v4
         with:
-          name: tingjian-debug-apk
+          name: heartrace-debug-apk
           path: build/app/outputs/flutter-apk/app-debug.apk
           retention-days: 30

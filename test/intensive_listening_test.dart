@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tingjian/core/audio/audio_models.dart';
-import 'package:tingjian/core/audio/playback_storage.dart';
-import 'package:tingjian/core/subtitle/subtitle_sync.dart';
-import 'package:tingjian/features/player/player_providers.dart';
+import 'package:heartrace/core/audio/audio_models.dart';
+import 'package:heartrace/core/audio/playback_storage.dart';
+import 'package:heartrace/core/subtitle/subtitle_sync.dart';
+import 'package:heartrace/features/player/player_providers.dart';
 
 import 'fake_audio_engine.dart';
 

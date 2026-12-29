@@ -9,10 +9,10 @@ import 'audio_models.dart';
 
 /// 结合 `audio_service`、`just_audio` 与 `audio_session` 的音频处理器：
 /// 负责后台播放、Android 通知栏与 Pixel 锁屏媒体控制、iOS 锁屏控制中心以及音频焦点中断处理。
-class TingjianAudioHandler extends BaseAudioHandler
+class HearTraceAudioHandler extends BaseAudioHandler
     with SeekHandler
     implements AudioEngine {
-  TingjianAudioHandler({AudioPlayer? player})
+  HearTraceAudioHandler({AudioPlayer? player})
     : _player = player ?? AudioPlayer() {
     _bindPlayerStreams();
     unawaited(_configureAudioSession());
@@ -35,13 +35,13 @@ class TingjianAudioHandler extends BaseAudioHandler
   StreamSubscription<AudioInterruptionEvent>? _interruptionSub;
   StreamSubscription<void>? _noisySub;
 
-  /// 初始化 `audio_service` 并返回可用的 [TingjianAudioHandler]。
-  static Future<TingjianAudioHandler> init() {
+  /// 初始化 `audio_service` 并返回可用的 [HearTraceAudioHandler]。
+  static Future<HearTraceAudioHandler> init() {
     return AudioService.init(
-      builder: () => TingjianAudioHandler(),
+      builder: () => HearTraceAudioHandler(),
       config: const AudioServiceConfig(
-        androidNotificationChannelId: 'com.berlinjon.tingjian.channel.audio',
-        androidNotificationChannelName: '听见音频播放',
+        androidNotificationChannelId: 'com.berlinjon.heartrace.channel.audio',
+        androidNotificationChannelName: '听迹音频播放',
         androidNotificationChannelDescription: '英语精听音频后台播放与锁屏控制',
         androidNotificationOngoing: false,
         // Android 12+ 后台重新拉起前台服务会触发 ForegroundServiceStartNotAllowedException，
@@ -136,7 +136,7 @@ class TingjianAudioHandler extends BaseAudioHandler
       MediaItem(
         id: track.mediaId.toString(),
         title: track.title,
-        album: '听见',
+        album: '听迹',
         duration: duration,
       ),
     );
@@ -229,7 +229,7 @@ class TingjianAudioHandler extends BaseAudioHandler
       ),
     );
     mediaItem.add(
-      MediaItem(id: track.mediaId.toString(), title: track.title, album: '听见'),
+      MediaItem(id: track.mediaId.toString(), title: track.title, album: '听迹'),
     );
     try {
       final duration = await _player.setAudioSource(

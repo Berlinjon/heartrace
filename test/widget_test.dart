@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tingjian/app/app.dart';
-import 'package:tingjian/features/favorites/favorites_providers.dart';
-import 'package:tingjian/features/library/library_providers.dart';
+import 'package:heartrace/app/app.dart';
+import 'package:heartrace/features/favorites/favorites_providers.dart';
+import 'package:heartrace/features/library/library_providers.dart';
 
 void main() {
   testWidgets('底部三个标签可以切换', (tester) async {
@@ -12,7 +12,7 @@ void main() {
           mediaListProvider.overrideWith((ref) => Stream.value([])),
           favoritesListProvider.overrideWith((ref) => Stream.value([])),
         ],
-        child: const TingjianApp(),
+        child: const HearTraceApp(),
       ),
     );
     await tester.pumpAndSettle();

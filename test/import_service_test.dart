@@ -3,8 +3,8 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:tingjian/core/database/app_database.dart';
-import 'package:tingjian/features/library/import_service.dart';
+import 'package:heartrace/core/database/app_database.dart';
+import 'package:heartrace/features/library/import_service.dart';
 
 void main() {
   late AppDatabase db;
@@ -13,7 +13,7 @@ void main() {
 
   setUp(() async {
     db = AppDatabase(NativeDatabase.memory());
-    tmp = await Directory.systemTemp.createTemp('tingjian_test');
+    tmp = await Directory.systemTemp.createTemp('heartrace_test');
     service = ImportService(
       db: db,
       docsDir: Directory(p.join(tmp.path, 'docs')),

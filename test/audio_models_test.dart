@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tingjian/core/audio/audio_models.dart';
+import 'package:heartrace/core/audio/audio_models.dart';
 
 void main() {
   group('clampPlaybackSpeed', () {

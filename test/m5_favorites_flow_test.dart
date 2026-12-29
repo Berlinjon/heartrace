@@ -6,13 +6,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
-import 'package:tingjian/core/audio/audio_models.dart';
-import 'package:tingjian/core/audio/playback_storage.dart';
-import 'package:tingjian/core/database/app_database.dart';
-import 'package:tingjian/features/favorites/favorites_page.dart';
-import 'package:tingjian/features/library/library_providers.dart';
-import 'package:tingjian/features/player/player_page.dart';
-import 'package:tingjian/features/player/player_providers.dart';
+import 'package:heartrace/core/audio/audio_models.dart';
+import 'package:heartrace/core/audio/playback_storage.dart';
+import 'package:heartrace/core/database/app_database.dart';
+import 'package:heartrace/features/favorites/favorites_page.dart';
+import 'package:heartrace/features/library/library_providers.dart';
+import 'package:heartrace/features/player/player_page.dart';
+import 'package:heartrace/features/player/player_providers.dart';
 
 import 'fake_audio_engine.dart';
 
@@ -24,7 +24,7 @@ void main() {
 
   setUp(() {
     db = AppDatabase(NativeDatabase.memory());
-    tmpDir = Directory.systemTemp.createTempSync('tingjian_m5_ui');
+    tmpDir = Directory.systemTemp.createTempSync('heartrace_m5_ui');
     engine = FakeAudioEngine(trackDuration: const Duration(seconds: 60));
     storage = InMemoryPlaybackStorage();
   });

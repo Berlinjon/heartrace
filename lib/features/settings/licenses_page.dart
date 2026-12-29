@@ -20,7 +20,7 @@ class LicensesPage extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             child: Text(
-              '「听见」采用 100% 原创实现，并基于以下遵循 MIT / BSD 等可商用开源协议的组件构建（详见仓库 docs/licenses.md）：',
+              '「听迹 · HearTrace」采用 100% 原创实现，并基于以下遵循 MIT / BSD 等可商用开源协议的组件构建（详见仓库 docs/licenses.md）：',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
                 height: 1.45,
@@ -56,7 +56,7 @@ class LicensesPage extends StatelessWidget {
               label: const Text('查看完整 Flutter 系统许可证声明'),
               onPressed: () => showLicensePage(
                 context: context,
-                applicationName: '听见',
+                applicationName: '听迹 · HearTrace',
                 applicationVersion: kAppVersionDisplay,
               ),
             ),

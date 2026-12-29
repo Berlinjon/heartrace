@@ -5,7 +5,7 @@ import 'package:drift/drift.dart'
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:tingjian/core/database/app_database.dart';
+import 'package:heartrace/core/database/app_database.dart';
 
 void main() {
   late AppDatabase db;
@@ -126,7 +126,7 @@ void main() {
 
   test('schemaVersion 从 1 升级到 2 时自动创建 favorites 表且保留原有数据', () async {
     await db.close();
-    final tmp = await Directory.systemTemp.createTemp('tingjian_mig');
+    final tmp = await Directory.systemTemp.createTemp('heartrace_mig');
     addTearDown(() => tmp.delete(recursive: true));
     final dbFile = File(p.join(tmp.path, 'legacy.sqlite'));
 

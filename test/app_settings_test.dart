@@ -5,12 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:tingjian/core/audio/playback_storage.dart';
-import 'package:tingjian/core/settings/app_settings.dart';
-import 'package:tingjian/core/settings/storage_usage.dart';
-import 'package:tingjian/core/subtitle/subtitle_sync.dart';
-import 'package:tingjian/features/player/player_providers.dart';
-import 'package:tingjian/features/settings/settings_providers.dart';
+import 'package:heartrace/core/audio/playback_storage.dart';
+import 'package:heartrace/core/settings/app_settings.dart';
+import 'package:heartrace/core/settings/storage_usage.dart';
+import 'package:heartrace/core/subtitle/subtitle_sync.dart';
+import 'package:heartrace/features/player/player_providers.dart';
+import 'package:heartrace/features/settings/settings_providers.dart';
 
 import 'fake_audio_engine.dart';
 
@@ -116,7 +116,7 @@ void main() {
     });
 
     test('calculateMediaStorageUsage 准确递归统计 media 目录', () async {
-      final tempDir = Directory.systemTemp.createTempSync('tingjian_storage_');
+      final tempDir = Directory.systemTemp.createTempSync('heartrace_storage_');
       addTearDown(() => tempDir.deleteSync(recursive: true));
 
       // 无 media 目录时返回空统计

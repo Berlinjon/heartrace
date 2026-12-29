@@ -1,4 +1,7 @@
-# 第三方依赖许可证登记
+# 听迹 · HearTrace 第三方依赖许可证登记
+
+项目仓库：[https://github.com/Berlinjon/heartrace](https://github.com/Berlinjon/heartrace)  
+包名：`com.berlinjon.heartrace`（Android / iOS）。
 
 每新增一个依赖，在此登记名称、用途、许可证（仅允许 MIT / BSD / Apache-2.0 等可商用许可证）。
 

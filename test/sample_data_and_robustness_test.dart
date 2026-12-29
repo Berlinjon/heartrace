@@ -1,47 +1,41 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:drift/native.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:tingjian/core/audio/audio_models.dart';
-import 'package:tingjian/core/database/app_database.dart';
-import 'package:tingjian/features/favorites/favorite_utils.dart';
-import 'package:tingjian/features/library/import_service.dart';
-import 'package:tingjian/features/library/sample_data.dart';
-import 'package:tingjian/features/player/player_providers.dart';
+import 'package:heartrace/core/audio/audio_models.dart';
+import 'package:heartrace/core/database/app_database.dart';
+import 'package:heartrace/core/subtitle/subtitle.dart';
+import 'package:heartrace/features/favorites/favorite_utils.dart';
+import 'package:heartrace/features/library/import_service.dart';
+import 'package:heartrace/features/library/sample_data.dart';
+import 'package:heartrace/features/player/player_providers.dart';
 
 import 'fake_audio_engine.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('内置示例资料生成', () {
-    test('buildSampleWavBytes 生成合法的 16-bit PCM WAV 字节流', () {
-      final wav = buildSampleWavBytes(sampleRate: 8000, durationSeconds: 2);
-      // 44 字节头部 + 8000 * 2 * 2 字节采样数据
-      expect(wav.length, 44 + 8000 * 2 * 2);
-      expect(String.fromCharCodes(wav.sublist(0, 4)), 'RIFF');
-      expect(String.fromCharCodes(wav.sublist(8, 12)), 'WAVE');
-      expect(String.fromCharCodes(wav.sublist(12, 16)), 'fmt ');
-      expect(String.fromCharCodes(wav.sublist(36, 40)), 'data');
+    test('内置 MP3 与双语 SRT 资源可读取，且字幕与 8 句常量一致', () async {
+      final audio = await rootBundle.load(kSampleAudioAsset);
+      expect(audio.lengthInBytes, 488147);
 
-      final bd = ByteData.sublistView(wav);
-      expect(bd.getUint16(20, Endian.little), 1); // PCM
-      expect(bd.getUint16(22, Endian.little), 1); // Mono
-      expect(bd.getUint32(24, Endian.little), 8000);
-      expect(bd.getUint16(34, Endian.little), 16);
-
-      // 验证非全静音波形
-      var nonZeroSamples = 0;
-      for (var i = 44; i + 1 < wav.length; i += 2) {
-        if (bd.getInt16(i, Endian.little) != 0) nonZeroSamples++;
-      }
-      expect(nonZeroSamples, greaterThan(1000));
+      final raw = await rootBundle.loadString(kSampleSubtitleAsset);
+      final parsed = splitBilingual(parseSubtitle(raw));
+      expect(parsed, kSampleBilingualCues);
+      expect(parsed.length, 8);
+      expect(kSampleDurationMs, 40647);
+      expect(parsed.last.endMs, lessThanOrEqualTo(kSampleDurationMs));
+      expect(kSampleMaterialTitle, contains('听迹'));
+      expect(kSampleMaterialTitle, contains('HearTrace'));
     });
 
-    test('SampleDataService 写入示例音频与 6 句双语字幕至本地和数据库', () async {
+    test('SampleDataService 写入示例 MP3 与 8 句双语字幕至本地和数据库', () async {
       final db = AppDatabase(NativeDatabase.memory());
-      final docsDir = Directory.systemTemp.createTempSync('tingjian_sample_');
+      final docsDir = Directory.systemTemp.createTempSync('heartrace_sample_');
       addTearDown(() async {
         await db.close();
         if (docsDir.existsSync()) docsDir.deleteSync(recursive: true);
@@ -54,16 +48,19 @@ void main() {
       expect(item, isNotNull);
       expect(item!.title, kSampleMaterialTitle);
       expect(item.cueCount, kSampleBilingualCues.length);
+      expect(item.audioRelPath.endsWith('.mp3'), isTrue);
 
       final audioFile = File(p.join(docsDir.path, item.audioRelPath));
       expect(audioFile.existsSync(), isTrue);
-      expect(audioFile.lengthSync(), greaterThan(44));
+      expect(audioFile.lengthSync(), 488147);
 
       final lines = await db.linesFor(mediaId);
-      expect(lines.length, 6);
+      expect(lines.length, 8);
       for (var i = 0; i < lines.length; i++) {
-        expect(lines[i].en.trim(), isNotEmpty);
-        expect(lines[i].zh.trim(), isNotEmpty);
+        expect(lines[i].en, kSampleBilingualCues[i].en);
+        expect(lines[i].zh, kSampleBilingualCues[i].zh);
+        expect(lines[i].startMs, kSampleBilingualCues[i].startMs);
+        expect(lines[i].endMs, kSampleBilingualCues[i].endMs);
         expect(extractEnglishWords(lines[i].en), isNotEmpty);
         if (i > 0) {
           expect(lines[i].startMs, greaterThanOrEqualTo(lines[i - 1].endMs));
@@ -80,8 +77,8 @@ void main() {
 
     setUp(() {
       db = AppDatabase(NativeDatabase.memory());
-      docsDir = Directory.systemTemp.createTempSync('tingjian_imp_docs_');
-      srcDir = Directory.systemTemp.createTempSync('tingjian_imp_src_');
+      docsDir = Directory.systemTemp.createTempSync('heartrace_imp_docs_');
+      srcDir = Directory.systemTemp.createTempSync('heartrace_imp_src_');
       importService = ImportService(db: db, docsDir: docsDir);
     });
 
