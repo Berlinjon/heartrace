@@ -1,10 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/audio/audio_models.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/settings/storage_usage.dart';
 import '../../core/subtitle/subtitle_sync.dart';
+import '../../core/update/app_update_service.dart';
 import '../library/library_providers.dart';
 import '../player/player_providers.dart';
 
@@ -61,3 +63,19 @@ final mediaStorageUsageProvider = FutureProvider<StorageUsageSummary>((
   final docsDir = await ref.watch(docsDirProvider.future);
   return calculateMediaStorageUsage(docsDir);
 });
+
+/// 应用内更新检测服务。
+final appUpdateServiceProvider = Provider<AppUpdateService>(
+  (ref) => AppUpdateService(),
+);
+
+/// 使用系统外部浏览器打开链接。
+typedef ExternalUrlLauncher = Future<bool> Function(Uri url);
+
+Future<bool> launchExternalUrl(Uri url) {
+  return launchUrl(url, mode: LaunchMode.externalApplication);
+}
+
+final externalUrlLauncherProvider = Provider<ExternalUrlLauncher>(
+  (ref) => launchExternalUrl,
+);
