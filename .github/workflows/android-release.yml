@@ -43,6 +43,7 @@ jobs:
           fetch-depth: 0
 
       - name: Check out existing tag when present
+        id: source
         run: |
           set -euo pipefail
           TAG="${{ steps.meta.outputs.tag }}"
@@ -53,6 +54,7 @@ jobs:
             echo "Tag ${TAG} does not exist yet; building ${GITHUB_SHA}."
             echo "The GitHub Release step will create the tag from this commit."
           fi
+          echo "built_sha=$(git rev-parse HEAD)" >> "${GITHUB_OUTPUT}"
 
       - name: Validate signing secrets
         env:
@@ -149,16 +151,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.meta.outputs.tag }}
           APK_NAME: ${{ steps.meta.outputs.apk_name }}
+          BUILT_SHA: ${{ steps.source.outputs.built_sha }}
         run: |
           set -euo pipefail
+          if [ -z "${BUILT_SHA}" ]; then
+            echo "未能确定本次构建的 commit，已中止发布。"
+            echo "Could not determine the built commit SHA. Aborting publication."
+            exit 1
+          fi
           if gh release view "${TAG}" >/dev/null 2>&1; then
             gh release upload "${TAG}" "${APK_NAME}" --clobber
             echo "Updated existing GitHub Release ${TAG} with ${APK_NAME}"
           else
             gh release create "${TAG}" "${APK_NAME}" \
+              --target "${BUILT_SHA}" \
               --title "HearTrace ${TAG}" \
               --generate-notes
-            echo "Created GitHub Release ${TAG} with ${APK_NAME}"
+            echo "Created GitHub Release ${TAG} with ${APK_NAME} from ${BUILT_SHA}"
           fi
           echo "Direct APK URL: https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${APK_NAME}"
 

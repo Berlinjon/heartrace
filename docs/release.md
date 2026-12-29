@@ -126,7 +126,7 @@ git push origin v1.0.1
 
 1. 打开仓库 **Actions → Android Release APK → Run workflow**。
 2. 输入 `tag_name`，例如 `v1.0.1`。
-3. 若该 tag 已存在，workflow 会检出对应提交再构建；若尚不存在，会基于当前所选分支构建，并在创建 Release 时生成该 tag。
+3. 若该 tag 已存在，workflow 会检出对应提交再构建；若尚不存在，会基于当前所选分支构建，并在创建 Release 时把该 tag 指向本次实际构建的 commit。
 
 原有 `.github/workflows/ci.yml` 与 `.github/workflows/android-apk.yml` 保持不变：前者继续做分析和测试，后者继续产出 debug APK artifact。
 
