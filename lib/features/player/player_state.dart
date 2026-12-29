@@ -13,6 +13,7 @@ class PlayerState {
     this.subtitleMode = SubtitleDisplayMode.bilingual,
     this.subtitleOffsetMs = 0,
     this.hideChineseSpoiler = false,
+    this.clozeMode = false,
     this.sentencePauseMode = SentencePauseMode.off,
     this.isSentencePausing = false,
     this.sleepTimerPreset = SleepTimerPreset.off,
@@ -38,6 +39,9 @@ class PlayerState {
 
   /// 双语模式下是否默认隐藏中文译文（点按单句揭晓，防剧透）。
   final bool hideChineseSpoiler;
+
+  /// 是否开启关键词挖空 / 听写模式。
+  final bool clozeMode;
 
   /// 句间跟读停顿模式。
   final SentencePauseMode sentencePauseMode;
@@ -95,6 +99,7 @@ class PlayerState {
     SubtitleDisplayMode? subtitleMode,
     int? subtitleOffsetMs,
     bool? hideChineseSpoiler,
+    bool? clozeMode,
     SentencePauseMode? sentencePauseMode,
     bool? isSentencePausing,
     SleepTimerPreset? sleepTimerPreset,
@@ -119,6 +124,7 @@ class PlayerState {
       subtitleMode: subtitleMode ?? this.subtitleMode,
       subtitleOffsetMs: subtitleOffsetMs ?? this.subtitleOffsetMs,
       hideChineseSpoiler: hideChineseSpoiler ?? this.hideChineseSpoiler,
+      clozeMode: clozeMode ?? this.clozeMode,
       sentencePauseMode: sentencePauseMode ?? this.sentencePauseMode,
       isSentencePausing: isSentencePausing ?? this.isSentencePausing,
       sleepTimerPreset: sleepTimerPreset ?? this.sleepTimerPreset,

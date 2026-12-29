@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/audio/audio_models.dart';
+import '../../core/database/app_database.dart';
 import '../../core/stats/study_stats.dart';
 import '../favorites/favorites_providers.dart';
 import '../player/player_page.dart';
@@ -14,6 +15,40 @@ import '../stats/study_stats_providers.dart';
 import 'builtin_materials_page.dart';
 import 'import_page.dart';
 import 'library_providers.dart';
+
+/// 资料库顶部轻分类筛选。
+enum LibraryFilter {
+  all('全部'),
+  builtin('内置'),
+  imported('导入'),
+  recent('最近播放');
+
+  const LibraryFilter(this.label);
+
+  final String label;
+}
+
+/// 判断一条资料是否属于内置/示例素材。
+bool isBuiltinLibraryItem(MediaItem item) =>
+    item.audioRelPath.contains('builtin_') ||
+    item.audioRelPath.contains('sample_');
+
+/// 按筛选标签过滤资料列表；「最近播放」按最近播放时间倒序排列。
+List<MediaItem> filterLibraryItems(
+  List<MediaItem> items,
+  LibraryFilter filter,
+  Map<int, int> lastPlayedMs,
+) {
+  return switch (filter) {
+    LibraryFilter.all => items,
+    LibraryFilter.builtin => items.where(isBuiltinLibraryItem).toList(),
+    LibraryFilter.imported =>
+      items.where((m) => !isBuiltinLibraryItem(m)).toList(),
+    LibraryFilter.recent =>
+      items.where((m) => (lastPlayedMs[m.id] ?? 0) > 0).toList()
+        ..sort((a, b) => (lastPlayedMs[b.id] ?? 0).compareTo(lastPlayedMs[a.id] ?? 0)),
+  };
+}
 
 class LibraryPage extends ConsumerStatefulWidget {
   const LibraryPage({super.key});
@@ -24,6 +59,7 @@ class LibraryPage extends ConsumerStatefulWidget {
 
 class _LibraryPageState extends ConsumerState<LibraryPage> {
   bool _loadingSample = false;
+  LibraryFilter _filter = LibraryFilter.all;
 
   void _showToast(String message) {
     ScaffoldMessenger.of(context)
@@ -61,6 +97,9 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     final stats = ref.watch(studyStatsProvider);
     final favoritesCount =
         ref.watch(favoritesListProvider).asData?.value.length ?? 0;
+    final lastPlayedMs =
+        ref.watch(recentPlayedTimestampsProvider).asData?.value ??
+        const <int, int>{};
     final activeMediaId = ref.watch(
       playerControllerProvider.select((s) => s.currentTrack?.mediaId),
     );
@@ -96,27 +135,61 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
             ),
           ),
         ),
-        data: (items) => items.isEmpty
-            ? _EmptyLibraryView(
-                loadingSample: _loadingSample,
-                onLoadSample: () => unawaited(_loadSampleMaterial()),
-                onBrowseBuiltin: _openBuiltinMaterials,
-              )
-            : Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                    child: _StudyStatsCard(
-                      stats: stats,
-                      favoritesCount: favoritesCount,
-                    ),
-                  ),
-                  Expanded(
-                    child: ListView.separated(
-                itemCount: items.length,
-                separatorBuilder: (_, _) => const Divider(height: 1),
-                itemBuilder: (context, i) {
-                  final m = items[i];
+        data: (items) {
+          if (items.isEmpty) {
+            return _EmptyLibraryView(
+              loadingSample: _loadingSample,
+              onLoadSample: () => unawaited(_loadSampleMaterial()),
+              onBrowseBuiltin: _openBuiltinMaterials,
+            );
+          }
+          final filtered = filterLibraryItems(items, _filter, lastPlayedMs);
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                child: _StudyStatsCard(
+                  stats: stats,
+                  favoritesCount: favoritesCount,
+                ),
+              ),
+              SizedBox(
+                height: 44,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  children: [
+                    for (final f in LibraryFilter.values)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          key: ValueKey('library_filter_${f.name}'),
+                          label: Text(f.label),
+                          selected: _filter == f,
+                          showCheckmark: false,
+                          visualDensity: VisualDensity.compact,
+                          onSelected: (_) => setState(() => _filter = f),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: filtered.isEmpty
+                    ? Center(
+                        child: Text(
+                          _filter == LibraryFilter.recent
+                              ? '还没有最近播放记录'
+                              : '当前分类下暂无音频',
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: colors.onSurfaceVariant),
+                        ),
+                      )
+                    : ListView.separated(
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (context, i) {
+                          final m = filtered[i];
                   final isCurrent = activeMediaId == m.id;
                   return Dismissible(
                     key: ValueKey(m.id),
@@ -213,9 +286,10 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                   );
                 },
               ),
-                  ),
-                ],
               ),
+            ],
+          );
+        },
       ),
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(Icons.add),

@@ -65,6 +65,18 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     );
   }
 
+  Future<void> _showDictationSheet(
+    BuildContext context,
+    TimedSubtitle cue,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _DictationCheckSheet(cue: cue),
+    );
+  }
+
   Future<void> _toggleSentenceFavorite(
     PlaybackTrack track,
     TimedSubtitle cue,
@@ -266,6 +278,26 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                                       onPressed: ctl.toggleChineseSpoiler,
                                     ),
                                   ],
+                                  if (state.subtitleMode.showsEnglish) ...[
+                                    const SizedBox(width: 6),
+                                    IconButton.filledTonal(
+                                      key: const ValueKey('toggle_cloze_btn'),
+                                      tooltip: state.clozeMode
+                                          ? '关闭关键词挖空'
+                                          : '开启关键词挖空 / 听写模式',
+                                      isSelected: state.clozeMode,
+                                      visualDensity: VisualDensity.compact,
+                                      icon: const Icon(
+                                        Icons.quiz_outlined,
+                                        size: 18,
+                                      ),
+                                      selectedIcon: const Icon(
+                                        Icons.quiz,
+                                        size: 18,
+                                      ),
+                                      onPressed: ctl.toggleClozeMode,
+                                    ),
+                                  ],
                                 ],
                               ),
                             ),
@@ -275,6 +307,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                                 mode: state.subtitleMode,
                                 subtitleOffsetMs: state.subtitleOffsetMs,
                                 hideChineseSpoiler: state.hideChineseSpoiler,
+                                clozeMode: state.clozeMode,
                                 favoritedStartMs: favoritedStartMs,
                                 onCueTap: (cue) {
                                   final idx = loadedCues.indexOf(cue);
@@ -296,6 +329,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                                     cue,
                                     initialWord: word,
                                   ),
+                                ),
+                                onOpenDictation: (cue) => unawaited(
+                                  _showDictationSheet(context, cue),
                                 ),
                               ),
                             ),
@@ -1407,6 +1443,162 @@ class _PlayerToolsSheet extends ConsumerWidget {
                 ],
               ),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DictationCheckSheet extends StatefulWidget {
+  const _DictationCheckSheet({required this.cue});
+
+  final TimedSubtitle cue;
+
+  @override
+  State<_DictationCheckSheet> createState() => _DictationCheckSheetState();
+}
+
+class _DictationCheckSheetState extends State<_DictationCheckSheet> {
+  late final List<SubtitleToken> _tokens;
+  late final List<({int blankNum, int wordIdx, String expected})> _blanks;
+  late final List<TextEditingController> _controllers;
+  bool _checked = false;
+  bool _revealedAll = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _tokens = tokenizeSubtitleLine(widget.cue.en);
+    final selected = selectClozeWordIndices(_tokens);
+    final blanks = <({int blankNum, int wordIdx, String expected})>[];
+    var wordCursor = 0;
+    for (final token in _tokens) {
+      if (!token.isWord) continue;
+      final idx = wordCursor++;
+      if (selected.contains(idx)) {
+        blanks.add((
+          blankNum: blanks.length + 1,
+          wordIdx: idx,
+          expected: extractCoreEnglishWord(token.text),
+        ));
+      }
+    }
+    _blanks = blanks;
+    _controllers = [for (var i = 0; i < blanks.length; i++) TextEditingController()];
+  }
+
+  @override
+  void dispose() {
+    for (final c in _controllers) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  String _previewSentence() {
+    final blankNumByWord = {
+      for (final b in _blanks) b.wordIdx: b.blankNum,
+    };
+    final buf = StringBuffer();
+    var wordCursor = 0;
+    for (final token in _tokens) {
+      if (!token.isWord) {
+        buf.write(token.text);
+        continue;
+      }
+      final idx = wordCursor++;
+      final num = blankNumByWord[idx];
+      if (num != null && !_revealedAll) {
+        buf.write('[$num] ${maskClozeWord(token.text)}');
+      } else {
+        buf.write(token.text);
+      }
+    }
+    return buf.toString();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + bottomInset),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('听写拼写核对', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                _previewSentence(),
+                style: theme.textTheme.bodyMedium?.copyWith(height: 1.45),
+              ),
+            ),
+            const SizedBox(height: 14),
+            for (var i = 0; i < _blanks.length; i++) ...[
+              Builder(
+                builder: (_) {
+                  final b = _blanks[i];
+                  final isCorrect =
+                      _checked &&
+                      matchesDictationAnswer(_controllers[i].text, b.expected);
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: TextField(
+                      key: ValueKey('dictation_input_${b.blankNum}'),
+                      controller: _controllers[i],
+                      textInputAction: i == _blanks.length - 1
+                          ? TextInputAction.done
+                          : TextInputAction.next,
+                      decoration: InputDecoration(
+                        labelText: '空位 [${b.blankNum}]',
+                        isDense: true,
+                        border: const OutlineInputBorder(),
+                        suffixIcon: _checked
+                            ? Icon(
+                                isCorrect ? Icons.check_circle : Icons.cancel,
+                                color: isCorrect ? Colors.green : colors.error,
+                              )
+                            : null,
+                        helperText: (_checked && !isCorrect) || _revealedAll
+                            ? '答案：${b.expected}'
+                            : null,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    key: const ValueKey('dictation_reveal_btn'),
+                    onPressed: () => setState(() => _revealedAll = true),
+                    child: const Text('显示答案'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton(
+                    key: const ValueKey('dictation_submit_btn'),
+                    onPressed: () => setState(() => _checked = true),
+                    child: const Text('核对拼写'),
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),

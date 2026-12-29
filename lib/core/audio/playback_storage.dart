@@ -17,6 +17,12 @@ abstract class PlaybackStorage {
 
   Future<void> removeSubtitleOffsetMs(int mediaId);
 
+  Future<Map<int, int>> loadLastPlayedTimestamps();
+
+  Future<void> recordLastPlayed(int mediaId, DateTime at);
+
+  Future<void> removeLastPlayed(int mediaId);
+
   Future<double> loadSpeed();
 
   Future<void> saveSpeed(double speed);
@@ -34,6 +40,7 @@ class SharedPreferencesPlaybackStorage implements PlaybackStorage {
 
   static const _positionPrefix = 'playback_pos_ms_';
   static const _subtitleOffsetPrefix = 'subtitle_offset_ms_';
+  static const _lastPlayedPrefix = 'playback_last_played_ms_';
   static const _speedKey = 'playback_speed';
   static const _subtitleModeKey = 'subtitle_display_mode';
 
@@ -76,6 +83,33 @@ class SharedPreferencesPlaybackStorage implements PlaybackStorage {
   }
 
   @override
+  Future<Map<int, int>> loadLastPlayedTimestamps() async {
+    final result = <int, int>{};
+    for (final key in _prefs.getKeys()) {
+      if (!key.startsWith(_lastPlayedPrefix)) continue;
+      final id = int.tryParse(key.substring(_lastPlayedPrefix.length));
+      final ts = _prefs.getInt(key);
+      if (id != null && ts != null && ts > 0) {
+        result[id] = ts;
+      }
+    }
+    return result;
+  }
+
+  @override
+  Future<void> recordLastPlayed(int mediaId, DateTime at) async {
+    await _prefs.setInt(
+      '$_lastPlayedPrefix$mediaId',
+      at.millisecondsSinceEpoch,
+    );
+  }
+
+  @override
+  Future<void> removeLastPlayed(int mediaId) async {
+    await _prefs.remove('$_lastPlayedPrefix$mediaId');
+  }
+
+  @override
   Future<double> loadSpeed() async {
     final raw = _prefs.getDouble(_speedKey);
     if (raw == null) return kDefaultPlaybackSpeed;
@@ -104,6 +138,7 @@ class SharedPreferencesPlaybackStorage implements PlaybackStorage {
 class InMemoryPlaybackStorage implements PlaybackStorage {
   final Map<int, Duration> _positions = {};
   final Map<int, int> _subtitleOffsets = {};
+  final Map<int, int> _lastPlayed = {};
   double _speed = kDefaultPlaybackSpeed;
   SubtitleDisplayMode _subtitleMode = SubtitleDisplayMode.bilingual;
 
@@ -138,6 +173,20 @@ class InMemoryPlaybackStorage implements PlaybackStorage {
   @override
   Future<void> removeSubtitleOffsetMs(int mediaId) async {
     _subtitleOffsets.remove(mediaId);
+  }
+
+  @override
+  Future<Map<int, int>> loadLastPlayedTimestamps() async =>
+      Map<int, int>.unmodifiable(_lastPlayed);
+
+  @override
+  Future<void> recordLastPlayed(int mediaId, DateTime at) async {
+    _lastPlayed[mediaId] = at.millisecondsSinceEpoch;
+  }
+
+  @override
+  Future<void> removeLastPlayed(int mediaId) async {
+    _lastPlayed.remove(mediaId);
   }
 
   @override

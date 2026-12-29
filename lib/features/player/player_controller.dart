@@ -340,6 +340,7 @@ class PlayerController extends Notifier<PlayerState> {
     final savedSpeed = await _storage.loadSpeed();
     final savedSubtitleMode = await _storage.loadSubtitleMode();
     final savedOffsetMs = await _storage.loadSubtitleOffsetMs(track.mediaId);
+    await _storage.recordLastPlayed(track.mediaId, DateTime.now());
     if (!savedSubtitleMode.isHidden) {
       _lastVisibleSubtitleMode = savedSubtitleMode;
     }
@@ -676,6 +677,7 @@ class PlayerController extends Notifier<PlayerState> {
   Future<void> handleMediaDeleted(int mediaId) async {
     await _storage.removePosition(mediaId);
     await _storage.removeSubtitleOffsetMs(mediaId);
+    await _storage.removeLastPlayed(mediaId);
     if (state.currentTrack?.mediaId == mediaId) {
       _cancelSentencePause(updateState: false);
       _cancelSleepTimer(updateState: false);
@@ -724,6 +726,14 @@ class PlayerController extends Notifier<PlayerState> {
   void setChineseSpoiler(bool enabled) {
     if (state.hideChineseSpoiler == enabled) return;
     _setState(state.copyWith(hideChineseSpoiler: enabled));
+  }
+
+  /// 开关关键词挖空 / 听写模式。
+  void toggleClozeMode() => setClozeMode(!state.clozeMode);
+
+  void setClozeMode(bool enabled) {
+    if (state.clozeMode == enabled) return;
+    _setState(state.copyWith(clozeMode: enabled));
   }
 
   /// 设置句间跟读停顿模式。

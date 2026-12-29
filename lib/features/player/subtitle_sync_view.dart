@@ -24,10 +24,12 @@ class SubtitleSyncView extends ConsumerStatefulWidget {
     required this.onCueTap,
     this.subtitleOffsetMs = 0,
     this.hideChineseSpoiler = false,
+    this.clozeMode = false,
     this.favoritedStartMs = const {},
     this.onToggleSentenceFavorite,
     this.onCollectWord,
     this.onWordTap,
+    this.onOpenDictation,
   });
 
   final List<TimedSubtitle> cues;
@@ -35,10 +37,12 @@ class SubtitleSyncView extends ConsumerStatefulWidget {
   final ValueChanged<TimedSubtitle> onCueTap;
   final int subtitleOffsetMs;
   final bool hideChineseSpoiler;
+  final bool clozeMode;
   final Set<int> favoritedStartMs;
   final ValueChanged<TimedSubtitle>? onToggleSentenceFavorite;
   final ValueChanged<TimedSubtitle>? onCollectWord;
   final void Function(TimedSubtitle cue, String word)? onWordTap;
+  final ValueChanged<TimedSubtitle>? onOpenDictation;
 
   @override
   ConsumerState<SubtitleSyncView> createState() => _SubtitleSyncViewState();
@@ -49,6 +53,7 @@ class _SubtitleSyncViewState extends ConsumerState<SubtitleSyncView> {
   final Map<int, GlobalKey> _itemKeys = {};
   final Map<int, double> _itemHeights = {};
   final Set<int> _revealedCueIndices = {};
+  final Set<String> _revealedClozeKeys = {};
 
   bool _autoFollow = true;
   int _lastActiveIndex = -1;
@@ -62,14 +67,19 @@ class _SubtitleSyncViewState extends ConsumerState<SubtitleSyncView> {
       _itemKeys.clear();
       _itemHeights.clear();
       _revealedCueIndices.clear();
+      _revealedClozeKeys.clear();
       _autoFollow = true;
       _lastActiveIndex = -1;
     } else if (oldWidget.mode != widget.mode ||
-        oldWidget.hideChineseSpoiler != widget.hideChineseSpoiler) {
-      // 切换双语/单语或防剧透状态会改变每行高度，清空高度缓存以便下次估算更准确。
+        oldWidget.hideChineseSpoiler != widget.hideChineseSpoiler ||
+        oldWidget.clozeMode != widget.clozeMode) {
+      // 切换双语/单语、防剧透或挖空状态会改变每行高度，清空高度缓存以便下次估算更准确。
       _itemHeights.clear();
       if (!widget.hideChineseSpoiler) {
         _revealedCueIndices.clear();
+      }
+      if (!widget.clozeMode) {
+        _revealedClozeKeys.clear();
       }
     }
   }
@@ -243,6 +253,26 @@ class _SubtitleSyncViewState extends ConsumerState<SubtitleSyncView> {
                   onWordTap: widget.onWordTap == null || !hasEnglishWords
                       ? null
                       : (word) => widget.onWordTap!(cue, word),
+                  clozeMode: widget.clozeMode,
+                  revealedClozeWordIndices: {
+                    for (final key in _revealedClozeKeys)
+                      if (key.startsWith('${cue.idx}_'))
+                        int.parse(key.substring('${cue.idx}_'.length)),
+                  },
+                  onRevealClozeWord: (wordIdx) {
+                    setState(() {
+                      _revealedClozeKeys.add('${cue.idx}_$wordIdx');
+                    });
+                  },
+                  onOpenDictation:
+                      widget.clozeMode &&
+                          isActive &&
+                          widget.onOpenDictation != null &&
+                          selectClozeWordIndices(
+                            tokenizeSubtitleLine(cue.en),
+                          ).isNotEmpty
+                      ? () => widget.onOpenDictation!(cue)
+                      : null,
                 ),
               );
             },
@@ -276,10 +306,14 @@ class _SubtitleCueTile extends StatelessWidget {
     required this.isChineseHidden,
     required this.isFavorited,
     required this.onTap,
+    required this.clozeMode,
+    required this.revealedClozeWordIndices,
+    required this.onRevealClozeWord,
     this.onToggleRevealChinese,
     this.onToggleFavorite,
     this.onCollectWord,
     this.onWordTap,
+    this.onOpenDictation,
   });
 
   final TimedSubtitle cue;
@@ -290,10 +324,14 @@ class _SubtitleCueTile extends StatelessWidget {
   final bool isChineseHidden;
   final bool isFavorited;
   final VoidCallback onTap;
+  final bool clozeMode;
+  final Set<int> revealedClozeWordIndices;
+  final ValueChanged<int> onRevealClozeWord;
   final VoidCallback? onToggleRevealChinese;
   final VoidCallback? onToggleFavorite;
   final VoidCallback? onCollectWord;
   final ValueChanged<String>? onWordTap;
+  final VoidCallback? onOpenDictation;
 
   Widget _buildEnglishText({
     required String enText,
@@ -303,19 +341,23 @@ class _SubtitleCueTile extends StatelessWidget {
     if (enText.isEmpty) {
       return Text('（本句无英文字幕）', style: baseStyle);
     }
-    if (!isActive) {
+    if (!isActive && !clozeMode) {
       return Text(enText, style: baseStyle);
     }
-    final activeWordIdx = findActiveWordIndex(cue, positionMs);
-    if (activeWordIdx < 0 && onWordTap == null) {
+    final activeWordIdx = isActive ? findActiveWordIndex(cue, positionMs) : -1;
+    if (!clozeMode && activeWordIdx < 0 && onWordTap == null) {
       return Text(enText, style: baseStyle);
     }
     return _ActiveEnglishText(
       enText: enText,
+      isActive: isActive,
       activeWordIdx: activeWordIdx,
       baseStyle: baseStyle,
       colors: colors,
-      onWordTap: onWordTap,
+      onWordTap: isActive ? onWordTap : null,
+      clozeMode: clozeMode,
+      revealedClozeWordIndices: revealedClozeWordIndices,
+      onRevealClozeWord: onRevealClozeWord,
     );
   }
 
@@ -465,10 +507,29 @@ class _SubtitleCueTile extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (onToggleFavorite != null || onCollectWord != null)
+                  if (onOpenDictation != null ||
+                      onToggleFavorite != null ||
+                      onCollectWord != null)
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        if (onOpenDictation != null)
+                          IconButton(
+                            key: ValueKey('dictation_check_${cue.idx}'),
+                            icon: Icon(
+                              Icons.edit_note,
+                              size: 20,
+                              color: colors.primary,
+                            ),
+                            tooltip: '听写拼写核对',
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 32,
+                              height: 32,
+                            ),
+                            padding: EdgeInsets.zero,
+                            onPressed: onOpenDictation,
+                          ),
                         if (onCollectWord != null)
                           IconButton(
                             key: ValueKey('fav_word_${cue.idx}'),
@@ -517,20 +578,28 @@ class _SubtitleCueTile extends StatelessWidget {
   }
 }
 
-/// 当前激活句的英文渲染：支持逐词同步光标高亮，并允许轻点任意英文单词直接唤起生词卡片。
+/// 英文字幕富文本渲染：支持当前句逐词同步光标高亮、轻点单词收藏，以及关键词挖空（点空位揭晓）。
 class _ActiveEnglishText extends StatefulWidget {
   const _ActiveEnglishText({
     required this.enText,
+    required this.isActive,
     required this.activeWordIdx,
     required this.baseStyle,
     required this.colors,
+    required this.clozeMode,
+    required this.revealedClozeWordIndices,
+    required this.onRevealClozeWord,
     this.onWordTap,
   });
 
   final String enText;
+  final bool isActive;
   final int activeWordIdx;
   final TextStyle? baseStyle;
   final ColorScheme colors;
+  final bool clozeMode;
+  final Set<int> revealedClozeWordIndices;
+  final ValueChanged<int> onRevealClozeWord;
   final ValueChanged<String>? onWordTap;
 
   @override
@@ -539,6 +608,7 @@ class _ActiveEnglishText extends StatefulWidget {
 
 class _ActiveEnglishTextState extends State<_ActiveEnglishText> {
   late List<SubtitleToken> _tokens;
+  late Set<int> _clozeWordIndices;
   final List<TapGestureRecognizer?> _recognizers = [];
 
   @override
@@ -550,7 +620,16 @@ class _ActiveEnglishTextState extends State<_ActiveEnglishText> {
   @override
   void didUpdateWidget(covariant _ActiveEnglishText oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final revealedChanged =
+        oldWidget.revealedClozeWordIndices.length !=
+            widget.revealedClozeWordIndices.length ||
+        !oldWidget.revealedClozeWordIndices.containsAll(
+          widget.revealedClozeWordIndices,
+        );
     if (oldWidget.enText != widget.enText ||
+        oldWidget.clozeMode != widget.clozeMode ||
+        oldWidget.isActive != widget.isActive ||
+        revealedChanged ||
         (oldWidget.onWordTap == null) != (widget.onWordTap == null)) {
       _disposeRecognizers();
       _rebuildRecognizers();
@@ -572,9 +651,29 @@ class _ActiveEnglishTextState extends State<_ActiveEnglishText> {
 
   void _rebuildRecognizers() {
     _tokens = tokenizeSubtitleLine(widget.enText);
+    _clozeWordIndices = widget.clozeMode
+        ? selectClozeWordIndices(_tokens)
+        : const {};
     _recognizers.clear();
+    var wordCursor = 0;
     for (final token in _tokens) {
-      if (!token.isWord || widget.onWordTap == null) {
+      if (!token.isWord) {
+        _recognizers.add(null);
+        continue;
+      }
+      final wordIdx = wordCursor++;
+      final isBlank =
+          widget.clozeMode &&
+          _clozeWordIndices.contains(wordIdx) &&
+          !widget.revealedClozeWordIndices.contains(wordIdx);
+      if (isBlank) {
+        _recognizers.add(
+          TapGestureRecognizer()
+            ..onTap = () => widget.onRevealClozeWord(wordIdx),
+        );
+        continue;
+      }
+      if (!widget.isActive || widget.onWordTap == null) {
         _recognizers.add(null);
         continue;
       }
@@ -606,8 +705,34 @@ class _ActiveEnglishTextState extends State<_ActiveEnglishText> {
               () {
                 final idx = wordCursor++;
                 final recognizer = _recognizers[i];
+                final isBlank =
+                    widget.clozeMode &&
+                    _clozeWordIndices.contains(idx) &&
+                    !widget.revealedClozeWordIndices.contains(idx);
+                final isRevealedCloze =
+                    widget.clozeMode &&
+                    _clozeWordIndices.contains(idx) &&
+                    widget.revealedClozeWordIndices.contains(idx);
+
+                final displayText = isBlank
+                    ? maskClozeWord(_tokens[i].text)
+                    : _tokens[i].text;
+
                 TextStyle? spanStyle;
-                if (activeWordIdx >= 0) {
+                if (isBlank) {
+                  spanStyle = TextStyle(
+                    color: colors.primary,
+                    fontWeight: FontWeight.w700,
+                    backgroundColor: colors.primary.withValues(alpha: 0.14),
+                  );
+                } else if (isRevealedCloze) {
+                  spanStyle = TextStyle(
+                    color: colors.tertiary,
+                    fontWeight: FontWeight.w700,
+                    decoration: TextDecoration.underline,
+                    decorationColor: colors.tertiary,
+                  );
+                } else if (widget.isActive && activeWordIdx >= 0) {
                   if (idx == activeWordIdx) {
                     spanStyle = TextStyle(
                       color: colors.primary,
@@ -627,7 +752,7 @@ class _ActiveEnglishTextState extends State<_ActiveEnglishText> {
                   }
                 }
                 return TextSpan(
-                  text: _tokens[i].text,
+                  text: displayText,
                   style: spanStyle,
                   recognizer: recognizer,
                 );
