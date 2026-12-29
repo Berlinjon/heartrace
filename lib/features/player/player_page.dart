@@ -1485,7 +1485,9 @@ class _DictationCheckSheetState extends State<_DictationCheckSheet> {
       }
     }
     _blanks = blanks;
-    _controllers = [for (var i = 0; i < blanks.length; i++) TextEditingController()];
+    _controllers = [
+      for (var i = 0; i < blanks.length; i++) TextEditingController(),
+    ];
   }
 
   @override
@@ -1497,9 +1499,7 @@ class _DictationCheckSheetState extends State<_DictationCheckSheet> {
   }
 
   String _previewSentence() {
-    final blankNumByWord = {
-      for (final b in _blanks) b.wordIdx: b.blankNum,
-    };
+    final blankNumByWord = {for (final b in _blanks) b.wordIdx: b.blankNum};
     final buf = StringBuffer();
     var wordCursor = 0;
     for (final token in _tokens) {

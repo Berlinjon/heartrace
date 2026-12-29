@@ -268,9 +268,8 @@ class _SubtitleSyncViewState extends ConsumerState<SubtitleSyncView> {
                       widget.clozeMode &&
                           isActive &&
                           widget.onOpenDictation != null &&
-                          selectClozeWordIndices(
-                            tokenizeSubtitleLine(cue.en),
-                          ).isNotEmpty
+                          selectClozeWordIndices(tokenizeSubtitleLine(cue.en))
+                              .isNotEmpty
                       ? () => widget.onOpenDictation!(cue)
                       : null,
                 ),

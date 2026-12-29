@@ -75,13 +75,20 @@ void main() {
     }
   }
 
-  testWidgets('LibraryPage empty state opens BuiltinMaterialsPage',
-      (tester) async {
+  testWidgets('LibraryPage empty state opens BuiltinMaterialsPage', (
+    tester,
+  ) async {
     await tester.pumpWidget(wrap(const LibraryPage()));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('load_sample_material_btn')), findsOneWidget);
-    expect(find.byKey(const ValueKey('empty_browse_builtin_btn')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('load_sample_material_btn')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('empty_browse_builtin_btn')),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byKey(const ValueKey('empty_browse_builtin_btn')));
     await tester.pumpAndSettle();
@@ -100,8 +107,9 @@ void main() {
     await disposeTree(tester);
   });
 
-  testWidgets('LibraryPage AppBar button opens BuiltinMaterialsPage',
-      (tester) async {
+  testWidgets('LibraryPage AppBar button opens BuiltinMaterialsPage', (
+    tester,
+  ) async {
     await tester.pumpWidget(wrap(const LibraryPage()));
     await tester.pumpAndSettle();
 

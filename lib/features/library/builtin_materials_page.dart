@@ -124,7 +124,9 @@ class _BuiltinMaterialsPageState extends ConsumerState<BuiltinMaterialsPage> {
             color: colors.surfaceContainerLow,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
-              side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.5)),
+              side: BorderSide(
+                color: colors.outlineVariant.withValues(alpha: 0.5),
+              ),
             ),
             child: Padding(
               padding: const EdgeInsets.all(14),
@@ -187,7 +189,9 @@ class _BuiltinMaterialsPageState extends ConsumerState<BuiltinMaterialsPage> {
                   else
                     FilledButton.tonal(
                       key: ValueKey('builtin_add_${item.id}'),
-                      onPressed: busy ? null : () => unawaited(_installOne(item)),
+                      onPressed: busy
+                          ? null
+                          : () => unawaited(_installOne(item)),
                       child: busy
                           ? const SizedBox.square(
                               dimension: 16,

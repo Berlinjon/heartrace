@@ -45,8 +45,9 @@ List<MediaItem> filterLibraryItems(
     LibraryFilter.imported =>
       items.where((m) => !isBuiltinLibraryItem(m)).toList(),
     LibraryFilter.recent =>
-      items.where((m) => (lastPlayedMs[m.id] ?? 0) > 0).toList()
-        ..sort((a, b) => (lastPlayedMs[b.id] ?? 0).compareTo(lastPlayedMs[a.id] ?? 0)),
+      items.where((m) => (lastPlayedMs[m.id] ?? 0) > 0).toList()..sort(
+        (a, b) => (lastPlayedMs[b.id] ?? 0).compareTo(lastPlayedMs[a.id] ?? 0),
+      ),
   };
 }
 
@@ -190,102 +191,108 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                         separatorBuilder: (_, _) => const Divider(height: 1),
                         itemBuilder: (context, i) {
                           final m = filtered[i];
-                  final isCurrent = activeMediaId == m.id;
-                  return Dismissible(
-                    key: ValueKey(m.id),
-                    direction: DismissDirection.endToStart,
-                    background: Container(
-                      color: colors.errorContainer,
-                      alignment: Alignment.centerRight,
-                      padding: const EdgeInsets.only(right: 24),
-                      child: const Icon(Icons.delete),
-                    ),
-                    confirmDismiss: (_) async =>
-                        await showDialog<bool>(
-                          context: context,
-                          builder: (ctx) => AlertDialog(
-                            title: const Text('删除这条资料？'),
-                            content: Text('「${m.title}」及其字幕会从本机删除。'),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(ctx, false),
-                                child: const Text('取消'),
+                          final isCurrent = activeMediaId == m.id;
+                          return Dismissible(
+                            key: ValueKey(m.id),
+                            direction: DismissDirection.endToStart,
+                            background: Container(
+                              color: colors.errorContainer,
+                              alignment: Alignment.centerRight,
+                              padding: const EdgeInsets.only(right: 24),
+                              child: const Icon(Icons.delete),
+                            ),
+                            confirmDismiss: (_) async =>
+                                await showDialog<bool>(
+                                  context: context,
+                                  builder: (ctx) => AlertDialog(
+                                    title: const Text('删除这条资料？'),
+                                    content: Text('「${m.title}」及其字幕会从本机删除。'),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(ctx, false),
+                                        child: const Text('取消'),
+                                      ),
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(ctx, true),
+                                        child: const Text('删除'),
+                                      ),
+                                    ],
+                                  ),
+                                ) ??
+                                false,
+                            onDismissed: (_) async {
+                              try {
+                                await ref
+                                    .read(playerControllerProvider.notifier)
+                                    .handleMediaDeleted(m.id);
+                                final service = await ref.read(
+                                  importServiceProvider.future,
+                                );
+                                await service.remove(m);
+                              } catch (_) {
+                                if (context.mounted) {
+                                  _showToast('删除资料时出现异常，请稍后重试');
+                                }
+                              }
+                            },
+                            child: ListTile(
+                              leading: Icon(
+                                isCurrent && isPlaying
+                                    ? Icons.graphic_eq
+                                    : Icons.headphones,
+                                color: isCurrent ? colors.primary : null,
                               ),
-                              TextButton(
-                                onPressed: () => Navigator.pop(ctx, true),
-                                child: const Text('删除'),
+                              title: Text(
+                                m.title,
+                                style: isCurrent
+                                    ? TextStyle(
+                                        color: colors.primary,
+                                        fontWeight: FontWeight.w600,
+                                      )
+                                    : null,
                               ),
-                            ],
-                          ),
-                        ) ??
-                        false,
-                    onDismissed: (_) async {
-                      try {
-                        await ref
-                            .read(playerControllerProvider.notifier)
-                            .handleMediaDeleted(m.id);
-                        final service = await ref.read(
-                          importServiceProvider.future,
-                        );
-                        await service.remove(m);
-                      } catch (_) {
-                        if (context.mounted) {
-                          _showToast('删除资料时出现异常，请稍后重试');
-                        }
-                      }
-                    },
-                    child: ListTile(
-                      leading: Icon(
-                        isCurrent && isPlaying
-                            ? Icons.graphic_eq
-                            : Icons.headphones,
-                        color: isCurrent ? colors.primary : null,
-                      ),
-                      title: Text(
-                        m.title,
-                        style: isCurrent
-                            ? TextStyle(
-                                color: colors.primary,
-                                fontWeight: FontWeight.w600,
-                              )
-                            : null,
-                      ),
-                      subtitle: Text(
-                        m.cueCount == 0 ? '无字幕' : '${m.cueCount} 句字幕',
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () async {
-                        try {
-                          final docsDir = await ref.read(
-                            docsDirProvider.future,
-                          );
-                          if (!context.mounted) return;
-                          final fullPath = p.join(docsDir.path, m.audioRelPath);
-                          if (!File(fullPath).existsSync()) {
-                            _showToast('音频文件已丢失，可左滑删除后重新导入');
-                            return;
-                          }
-                          final track = PlaybackTrack(
-                            mediaId: m.id,
-                            title: m.title,
-                            filePath: fullPath,
-                            cueCount: m.cueCount,
-                          );
-                          await Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => PlayerPage(initialTrack: track),
+                              subtitle: Text(
+                                m.cueCount == 0 ? '无字幕' : '${m.cueCount} 句字幕',
+                              ),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () async {
+                                try {
+                                  final docsDir = await ref.read(
+                                    docsDirProvider.future,
+                                  );
+                                  if (!context.mounted) return;
+                                  final fullPath = p.join(
+                                    docsDir.path,
+                                    m.audioRelPath,
+                                  );
+                                  if (!File(fullPath).existsSync()) {
+                                    _showToast('音频文件已丢失，可左滑删除后重新导入');
+                                    return;
+                                  }
+                                  final track = PlaybackTrack(
+                                    mediaId: m.id,
+                                    title: m.title,
+                                    filePath: fullPath,
+                                    cueCount: m.cueCount,
+                                  );
+                                  await Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          PlayerPage(initialTrack: track),
+                                    ),
+                                  );
+                                } catch (_) {
+                                  if (context.mounted) {
+                                    _showToast('无法打开该音频，请稍后重试');
+                                  }
+                                }
+                              },
                             ),
                           );
-                        } catch (_) {
-                          if (context.mounted) {
-                            _showToast('无法打开该音频，请稍后重试');
-                          }
-                        }
-                      },
-                    ),
-                  );
-                },
-              ),
+                        },
+                      ),
               ),
             ],
           );

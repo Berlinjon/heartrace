@@ -33,7 +33,10 @@ void main() {
       expect(indices.contains(5), isTrue);
 
       // Short 2-word sentence is skipped.
-      expect(selectClozeWordIndices(tokenizeSubtitleLine('Good morning.')), isEmpty);
+      expect(
+        selectClozeWordIndices(tokenizeSubtitleLine('Good morning.')),
+        isEmpty,
+      );
     });
 
     test('maskClozeWord preserves surrounding punctuation', () {
@@ -78,38 +81,47 @@ void main() {
 
       expect(filterLibraryItems(items, LibraryFilter.all, recentMap).length, 3);
       expect(
-        filterLibraryItems(items, LibraryFilter.builtin, recentMap)
-            .map((e) => e.id)
-            .toList(),
+        filterLibraryItems(
+          items,
+          LibraryFilter.builtin,
+          recentMap,
+        ).map((e) => e.id).toList(),
         [1, 2],
       );
       expect(
-        filterLibraryItems(items, LibraryFilter.imported, recentMap)
-            .map((e) => e.id)
-            .toList(),
+        filterLibraryItems(
+          items,
+          LibraryFilter.imported,
+          recentMap,
+        ).map((e) => e.id).toList(),
         [3],
       );
       expect(
-        filterLibraryItems(items, LibraryFilter.recent, recentMap)
-            .map((e) => e.id)
-            .toList(),
+        filterLibraryItems(
+          items,
+          LibraryFilter.recent,
+          recentMap,
+        ).map((e) => e.id).toList(),
         [3, 1],
       );
     });
 
-    test('classifyIncomingFiles picks audio and subtitle and ignores others', () {
-      final payload = classifyIncomingFiles([
-        '/tmp/readme.pdf',
-        '/tmp/episode_01.m4a',
-        '/tmp/episode_01.srt',
-        '/tmp/extra.mp3',
-      ]);
-      expect(payload.isEmpty, isFalse);
-      expect(payload.audio?.path, '/tmp/episode_01.m4a');
-      expect(payload.subtitle?.path, '/tmp/episode_01.srt');
+    test(
+      'classifyIncomingFiles picks audio and subtitle and ignores others',
+      () {
+        final payload = classifyIncomingFiles([
+          '/tmp/readme.pdf',
+          '/tmp/episode_01.m4a',
+          '/tmp/episode_01.srt',
+          '/tmp/extra.mp3',
+        ]);
+        expect(payload.isEmpty, isFalse);
+        expect(payload.audio?.path, '/tmp/episode_01.m4a');
+        expect(payload.subtitle?.path, '/tmp/episode_01.srt');
 
-      expect(classifyIncomingFiles(['/tmp/photo.jpg']).isEmpty, isTrue);
-    });
+        expect(classifyIncomingFiles(['/tmp/photo.jpg']).isEmpty, isTrue);
+      },
+    );
   });
 
   group('P2 widget flows', () {
@@ -146,12 +158,10 @@ void main() {
               appSettingsStorageProvider.overrideWithValue(
                 InMemoryAppSettingsStorage(),
               ),
-              mediaSubtitlesProvider(track.mediaId).overrideWith(
-                (_) async => cues,
-              ),
-              favoritedSentenceStartMsProvider(track.mediaId).overrideWith(
-                (_) => Stream.value(const <int>{}),
-              ),
+              mediaSubtitlesProvider(track.mediaId)
+                  .overrideWith((_) async => cues),
+              favoritedSentenceStartMsProvider(track.mediaId)
+                  .overrideWith((_) => Stream.value(const <int>{})),
             ],
             child: const MaterialApp(home: PlayerPage(initialTrack: track)),
           ),
@@ -175,9 +185,9 @@ void main() {
         // Tap the first blank span to reveal it inline.
         final textWidget = tester.widget<Text>(maskedFinder);
         final root = textWidget.textSpan as TextSpan;
-        final blankSpan = root.children!
-            .whereType<TextSpan>()
-            .firstWhere((s) => (s.text ?? '').contains('_____'));
+        final blankSpan = root.children!.whereType<TextSpan>().firstWhere(
+          (s) => (s.text ?? '').contains('_____'),
+        );
         (blankSpan.recognizer! as TapGestureRecognizer).onTap?.call();
         await tester.pumpAndSettle();
 
@@ -197,89 +207,95 @@ void main() {
       },
     );
 
-    testWidgets('LibraryPage filter chips switch between builtin, imported, and recent',
-        (tester) async {
-      final db = AppDatabase(NativeDatabase.memory());
-      final docsDir = Directory.systemTemp.createTempSync('heartrace_p2_lib_');
-      final storage = InMemoryPlaybackStorage();
-      addTearDown(() async {
-        await db.close();
-        if (docsDir.existsSync()) docsDir.deleteSync(recursive: true);
-      });
-
-      late int importedId;
-      await tester.runAsync(() async {
-        await db.insertMediaWithLines(
-          title: 'Builtin A1',
-          audioRelPath: 'media/builtin_a1_1/audio.mp3',
-          lines: (_) => const [],
+    testWidgets(
+      'LibraryPage filter chips switch between builtin, imported, and recent',
+      (tester) async {
+        final db = AppDatabase(NativeDatabase.memory());
+        final docsDir = Directory.systemTemp.createTempSync(
+          'heartrace_p2_lib_',
         );
-        importedId = await db.insertMediaWithLines(
-          title: 'Imported Talk',
-          audioRelPath: 'media/999/audio.mp3',
-          lines: (_) => const [],
+        final storage = InMemoryPlaybackStorage();
+        addTearDown(() async {
+          await db.close();
+          if (docsDir.existsSync()) docsDir.deleteSync(recursive: true);
+        });
+
+        late int importedId;
+        await tester.runAsync(() async {
+          await db.insertMediaWithLines(
+            title: 'Builtin A1',
+            audioRelPath: 'media/builtin_a1_1/audio.mp3',
+            lines: (_) => const [],
+          );
+          importedId = await db.insertMediaWithLines(
+            title: 'Imported Talk',
+            audioRelPath: 'media/999/audio.mp3',
+            lines: (_) => const [],
+          );
+          await storage.recordLastPlayed(importedId, DateTime(2026, 12, 29));
+        });
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              databaseProvider.overrideWithValue(db),
+              docsDirProvider.overrideWith((_) async => docsDir),
+              playbackStorageProvider.overrideWithValue(storage),
+              favoritesListProvider.overrideWith(
+                (_) => Stream.value(const <Favorite>[]),
+              ),
+            ],
+            child: const MaterialApp(home: LibraryPage()),
+          ),
         );
-        await storage.recordLastPlayed(importedId, DateTime(2026, 12, 29));
-      });
+        await tester.pumpAndSettle();
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            databaseProvider.overrideWithValue(db),
-            docsDirProvider.overrideWith((_) async => docsDir),
-            playbackStorageProvider.overrideWithValue(storage),
-            favoritesListProvider.overrideWith(
-              (_) => Stream.value(const <Favorite>[]),
-            ),
-          ],
-          child: const MaterialApp(home: LibraryPage()),
-        ),
-      );
-      await tester.pumpAndSettle();
+        // Default: All shows both items.
+        expect(find.text('Builtin A1'), findsOneWidget);
+        expect(find.text('Imported Talk'), findsOneWidget);
 
-      // Default: All shows both items.
-      expect(find.text('Builtin A1'), findsOneWidget);
-      expect(find.text('Imported Talk'), findsOneWidget);
+        // Filter: Builtin.
+        await tester.tap(find.byKey(const ValueKey('library_filter_builtin')));
+        await tester.pumpAndSettle();
+        expect(find.text('Builtin A1'), findsOneWidget);
+        expect(find.text('Imported Talk'), findsNothing);
 
-      // Filter: Builtin.
-      await tester.tap(find.byKey(const ValueKey('library_filter_builtin')));
-      await tester.pumpAndSettle();
-      expect(find.text('Builtin A1'), findsOneWidget);
-      expect(find.text('Imported Talk'), findsNothing);
+        // Filter: Imported.
+        await tester.tap(find.byKey(const ValueKey('library_filter_imported')));
+        await tester.pumpAndSettle();
+        expect(find.text('Builtin A1'), findsNothing);
+        expect(find.text('Imported Talk'), findsOneWidget);
 
-      // Filter: Imported.
-      await tester.tap(find.byKey(const ValueKey('library_filter_imported')));
-      await tester.pumpAndSettle();
-      expect(find.text('Builtin A1'), findsNothing);
-      expect(find.text('Imported Talk'), findsOneWidget);
+        // Filter: Recent.
+        await tester.tap(find.byKey(const ValueKey('library_filter_recent')));
+        await tester.pumpAndSettle();
+        expect(find.text('Imported Talk'), findsOneWidget);
+        expect(find.text('Builtin A1'), findsNothing);
 
-      // Filter: Recent.
-      await tester.tap(find.byKey(const ValueKey('library_filter_recent')));
-      await tester.pumpAndSettle();
-      expect(find.text('Imported Talk'), findsOneWidget);
-      expect(find.text('Builtin A1'), findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 1));
+      },
+    );
 
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(milliseconds: 1));
-    });
-
-    testWidgets('ImportPage prefills audio, subtitle, and title from shared files',
-        (tester) async {
-      await tester.pumpWidget(
-        ProviderScope(
-          child: MaterialApp(
-            home: ImportPage(
-              initialAudio: File('/tmp/bbc_news_today.mp3'),
-              initialSubtitle: File('/tmp/bbc_news_today.srt'),
+    testWidgets(
+      'ImportPage prefills audio, subtitle, and title from shared files',
+      (tester) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              home: ImportPage(
+                initialAudio: File('/tmp/bbc_news_today.mp3'),
+                initialSubtitle: File('/tmp/bbc_news_today.srt'),
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('bbc_news_today'), findsOneWidget);
-      expect(find.text('bbc_news_today.mp3'), findsOneWidget);
-      expect(find.text('bbc_news_today.srt'), findsOneWidget);
-    });
+        expect(find.text('bbc_news_today'), findsOneWidget);
+        expect(find.text('bbc_news_today.mp3'), findsOneWidget);
+        expect(find.text('bbc_news_today.srt'), findsOneWidget);
+      },
+    );
   });
 }

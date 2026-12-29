@@ -77,59 +77,60 @@ void main() {
       expect(await storage.loadSubtitleOffsetMs(track1.mediaId), 0);
     });
 
-    test('inter-sentence shadowing pause pauses at cue end and resumes',
-        () async {
-      final engine = FakeAudioEngine();
-      final storage = InMemoryPlaybackStorage();
-      final container = ProviderContainer(
-        overrides: [
-          audioEngineProvider.overrideWithValue(engine),
-          playbackStorageProvider.overrideWithValue(storage),
-        ],
-      );
-      addTearDown(container.dispose);
+    test(
+      'inter-sentence shadowing pause pauses at cue end and resumes',
+      () async {
+        final engine = FakeAudioEngine();
+        final storage = InMemoryPlaybackStorage();
+        final container = ProviderContainer(
+          overrides: [
+            audioEngineProvider.overrideWithValue(engine),
+            playbackStorageProvider.overrideWithValue(storage),
+          ],
+        );
+        addTearDown(container.dispose);
 
-      final ctl = container.read(playerControllerProvider.notifier);
-      await ctl.openTrack(track1);
-      ctl.setActiveCues(cues);
-      ctl.setSentencePauseMode(SentencePauseMode.autoPause);
+        final ctl = container.read(playerControllerProvider.notifier);
+        await ctl.openTrack(track1);
+        ctl.setActiveCues(cues);
+        ctl.setSentencePauseMode(SentencePauseMode.autoPause);
 
-      // Before cue 0 end: stays playing.
-      engine.emitPosition(const Duration(milliseconds: 2500));
-      await Future<void>.delayed(Duration.zero);
-      expect(container.read(playerControllerProvider).playing, isTrue);
+        // Before cue 0 end: stays playing.
+        engine.emitPosition(const Duration(milliseconds: 2500));
+        await Future<void>.delayed(Duration.zero);
+        expect(container.read(playerControllerProvider).playing, isTrue);
 
-      // Reach cue 0 end (3000ms): auto-pauses.
-      engine.emitPosition(const Duration(milliseconds: 3050));
-      await Future<void>.delayed(Duration.zero);
-      expect(container.read(playerControllerProvider).playing, isFalse);
-      expect(
-        container.read(playerControllerProvider).isSentencePausing,
-        isFalse,
-      );
+        // Reach cue 0 end (3000ms): auto-pauses.
+        engine.emitPosition(const Duration(milliseconds: 3050));
+        await Future<void>.delayed(Duration.zero);
+        expect(container.read(playerControllerProvider).playing, isFalse);
+        expect(
+          container.read(playerControllerProvider).isSentencePausing,
+          isFalse,
+        );
 
-      // Test timed pause mode (1.5s) enters isSentencePausing and cancels on manual play.
-      ctl.setSentencePauseMode(SentencePauseMode.seconds1_5);
-      await ctl.seek(const Duration(milliseconds: 1000));
-      await ctl.play();
-      engine.emitPosition(const Duration(milliseconds: 3050));
-      await Future<void>.delayed(Duration.zero);
-      expect(container.read(playerControllerProvider).playing, isFalse);
-      expect(
-        container.read(playerControllerProvider).isSentencePausing,
-        isTrue,
-      );
+        // Test timed pause mode (1.5s) enters isSentencePausing and cancels on manual play.
+        ctl.setSentencePauseMode(SentencePauseMode.seconds1_5);
+        await ctl.seek(const Duration(milliseconds: 1000));
+        await ctl.play();
+        engine.emitPosition(const Duration(milliseconds: 3050));
+        await Future<void>.delayed(Duration.zero);
+        expect(container.read(playerControllerProvider).playing, isFalse);
+        expect(
+          container.read(playerControllerProvider).isSentencePausing,
+          isTrue,
+        );
 
-      await ctl.play();
-      expect(container.read(playerControllerProvider).playing, isTrue);
-      expect(
-        container.read(playerControllerProvider).isSentencePausing,
-        isFalse,
-      );
-    });
+        await ctl.play();
+        expect(container.read(playerControllerProvider).playing, isTrue);
+        expect(
+          container.read(playerControllerProvider).isSentencePausing,
+          isFalse,
+        );
+      },
+    );
 
-    test('sleep timer pauses playback when countdown finishes and on endOfTrack',
-        () async {
+    test('sleep timer pauses playback when countdown finishes and on endOfTrack', () async {
       final engine = FakeAudioEngine();
       final storage = InMemoryPlaybackStorage();
       final container = ProviderContainer(
@@ -184,16 +185,12 @@ void main() {
               appSettingsStorageProvider.overrideWithValue(
                 InMemoryAppSettingsStorage(),
               ),
-              mediaSubtitlesProvider(track1.mediaId).overrideWith(
-                (_) async => cues,
-              ),
-              favoritedSentenceStartMsProvider(track1.mediaId).overrideWith(
-                (_) => Stream.value(const <int>{}),
-              ),
+              mediaSubtitlesProvider(track1.mediaId)
+                  .overrideWith((_) async => cues),
+              favoritedSentenceStartMsProvider(track1.mediaId)
+                  .overrideWith((_) => Stream.value(const <int>{})),
             ],
-            child: const MaterialApp(
-              home: PlayerPage(initialTrack: track1),
-            ),
+            child: const MaterialApp(home: PlayerPage(initialTrack: track1)),
           ),
         );
         await tester.pumpAndSettle();
@@ -241,16 +238,12 @@ void main() {
               appSettingsStorageProvider.overrideWithValue(
                 InMemoryAppSettingsStorage(),
               ),
-              mediaSubtitlesProvider(track1.mediaId).overrideWith(
-                (_) async => cues,
-              ),
-              favoritedSentenceStartMsProvider(track1.mediaId).overrideWith(
-                (_) => Stream.value(const <int>{}),
-              ),
+              mediaSubtitlesProvider(track1.mediaId)
+                  .overrideWith((_) async => cues),
+              favoritedSentenceStartMsProvider(track1.mediaId)
+                  .overrideWith((_) => Stream.value(const <int>{})),
             ],
-            child: const MaterialApp(
-              home: PlayerPage(initialTrack: track1),
-            ),
+            child: const MaterialApp(home: PlayerPage(initialTrack: track1)),
           ),
         );
         await tester.pumpAndSettle();
@@ -275,7 +268,10 @@ void main() {
         Navigator.of(tester.element(find.text('精听工具'))).pop();
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const ValueKey('active_tools_status_strip')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('active_tools_status_strip')),
+          findsOneWidget,
+        );
         expect(find.text('跟读：停顿 3s'), findsOneWidget);
         expect(find.text('定时：播完本篇'), findsOneWidget);
         expect(find.text('字幕 +0.5s'), findsOneWidget);

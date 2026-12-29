@@ -129,16 +129,12 @@ void main() {
               appSettingsStorageProvider.overrideWithValue(
                 InMemoryAppSettingsStorage(),
               ),
-              mediaSubtitlesProvider(track.mediaId).overrideWith(
-                (_) async => cues,
-              ),
-              favoritedSentenceStartMsProvider(track.mediaId).overrideWith(
-                (_) => Stream.value(const {1000, 5000}),
-              ),
+              mediaSubtitlesProvider(track.mediaId)
+                  .overrideWith((_) async => cues),
+              favoritedSentenceStartMsProvider(track.mediaId)
+                  .overrideWith((_) => Stream.value(const {1000, 5000})),
             ],
-            child: const MaterialApp(
-              home: PlayerPage(initialTrack: track),
-            ),
+            child: const MaterialApp(home: PlayerPage(initialTrack: track)),
           ),
         );
         await tester.pumpAndSettle();
@@ -155,9 +151,9 @@ void main() {
           find.text('Practice listening daily.'),
         );
         final root = textWidget.textSpan as TextSpan;
-        final listeningSpan = root.children!
-            .whereType<TextSpan>()
-            .firstWhere((s) => s.text == 'listening');
+        final listeningSpan = root.children!.whereType<TextSpan>().firstWhere(
+          (s) => s.text == 'listening',
+        );
         expect(listeningSpan.recognizer, isA<TapGestureRecognizer>());
         (listeningSpan.recognizer! as TapGestureRecognizer).onTap?.call();
         await tester.pumpAndSettle();
@@ -176,8 +172,9 @@ void main() {
   });
 
   group('P1 LibraryPage study stats card', () {
-    testWidgets('shows today duration, streak, and favorites count',
-        (tester) async {
+    testWidgets('shows today duration, streak, and favorites count', (
+      tester,
+    ) async {
       final db = AppDatabase(NativeDatabase.memory());
       final docsDir = Directory.systemTemp.createTempSync('heartrace_p1_lib_');
       addTearDown(() async {

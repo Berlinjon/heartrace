@@ -5,8 +5,8 @@ import '../audio/audio_models.dart';
 import '../subtitle/subtitle_sync.dart';
 
 /// 应用版本信息（与 pubspec.yaml 保持同步）。
-const String kAppVersion = '1.0.2';
-const String kAppBuildNumber = '3';
+const String kAppVersion = '1.0.3';
+const String kAppBuildNumber = '4';
 const String kAppVersionDisplay = '$kAppVersion ($kAppBuildNumber)';
 
 /// 字幕字号档位：小 / 中 / 大。

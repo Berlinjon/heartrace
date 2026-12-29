@@ -127,8 +127,8 @@ int findActiveWordIndex(TimedSubtitle cue, int positionMs) {
 
   final weights = [for (final w in words) _wordWeight(w)];
   final totalWeight = weights.fold<double>(0, (sum, w) => sum + w);
-  final progress =
-      ((positionMs - cue.startMs) / (cue.endMs - cue.startMs)).clamp(0.0, 1.0);
+  final progress = ((positionMs - cue.startMs) / (cue.endMs - cue.startMs))
+      .clamp(0.0, 1.0);
   final target = progress * totalWeight;
 
   var cumulative = 0.0;
