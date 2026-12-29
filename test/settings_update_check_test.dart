@@ -43,12 +43,18 @@ void main() {
     await _pumpSettings(
       tester,
       service: AppUpdateService(
-        fetcher: (uri, {required headers, required timeout}) async {
-          return AppUpdateHttpResponse(
-            statusCode: 200,
-            body: jsonEncode({'tag_name': 'v$kAppVersion', 'assets': []}),
-          );
-        },
+        fetcher:
+            (
+              uri, {
+              required headers,
+              required timeout,
+              followRedirects = true,
+            }) async {
+              return AppUpdateHttpResponse(
+                statusCode: 200,
+                body: jsonEncode({'tag_name': 'v$kAppVersion', 'assets': []}),
+              );
+            },
       ),
       launched: <Uri>[],
     );
@@ -63,16 +69,22 @@ void main() {
       tester,
       service: AppUpdateService(
         currentVersion: kAppVersion,
-        fetcher: (uri, {required headers, required timeout}) async {
-          return AppUpdateHttpResponse(
-            statusCode: 200,
-            body: jsonEncode({
-              'tag_name': 'v$kAppVersion',
-              'html_url': kGithubReleasesPageUrl,
-              'assets': [],
-            }),
-          );
-        },
+        fetcher:
+            (
+              uri, {
+              required headers,
+              required timeout,
+              followRedirects = true,
+            }) async {
+              return AppUpdateHttpResponse(
+                statusCode: 200,
+                body: jsonEncode({
+                  'tag_name': 'v$kAppVersion',
+                  'html_url': kGithubReleasesPageUrl,
+                  'assets': [],
+                }),
+              );
+            },
       ),
       launched: <Uri>[],
     );
@@ -92,23 +104,28 @@ void main() {
       tester,
       service: AppUpdateService(
         currentVersion: kAppVersion,
-        fetcher: (uri, {required headers, required timeout}) async {
-          return AppUpdateHttpResponse(
-            statusCode: 200,
-            body: jsonEncode({
-              'tag_name': 'v1.0.9',
-              'body': '新增应用内检查更新',
-              'html_url':
-                  'https://github.com/Berlinjon/heartrace/releases/tag/v1.0.9',
-              'assets': [
-                {
-                  'name': 'HearTrace-v1.0.9.apk',
-                  'browser_download_url': apkUrl,
-                },
-              ],
-            }),
-          );
-        },
+        fetcher:
+            (
+              uri, {
+              required headers,
+              required timeout,
+              followRedirects = true,
+            }) async {
+              return AppUpdateHttpResponse(
+                statusCode: 200,
+                body: jsonEncode({
+                  'tag_name': 'v1.0.9',
+                  'body': '新增应用内检查更新',
+                  'html_url': 'https://github.com/Berlinjon/heartrace/releases/tag/v1.0.9',
+                  'assets': [
+                    {
+                      'name': 'HearTrace-v1.0.9.apk',
+                      'browser_download_url': apkUrl,
+                    },
+                  ],
+                }),
+              );
+            },
       ),
       launched: launched,
     );
@@ -143,11 +160,20 @@ void main() {
     await _pumpSettings(
       tester,
       service: AppUpdateService(
-        fetcher: (uri, {required headers, required timeout}) async {
-          calls += 1;
-          await gate.future;
-          return const AppUpdateHttpResponse(statusCode: 500, body: 'error');
-        },
+        fetcher:
+            (
+              uri, {
+              required headers,
+              required timeout,
+              followRedirects = true,
+            }) async {
+              calls += 1;
+              await gate.future;
+              return const AppUpdateHttpResponse(
+                statusCode: 500,
+                body: 'error',
+              );
+            },
       ),
       launched: launched,
     );
