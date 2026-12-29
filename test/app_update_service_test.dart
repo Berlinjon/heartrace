@@ -108,21 +108,82 @@ void main() {
     });
   });
 
+  group('GitHub 网页版 latest 重定向解析', () {
+    final requestUri = Uri.parse(kGithubLatestReleasePageUrl);
+
+    test('从绝对 Location 提取 tag 并构造 APK 直链', () {
+      final parsed = parseGithubLatestReleaseRedirect(
+        statusCode: 302,
+        location: 'https://github.com/Berlinjon/heartrace/releases/tag/v1.0.4',
+        requestUri: requestUri,
+      );
+
+      expect(parsed, isNotNull);
+      expect(parsed!.version, '1.0.4');
+      expect(parsed.releaseNotes, kAppUpdateFallbackReleaseNotes);
+      expect(
+        parsed.releasePageUrl,
+        'https://github.com/Berlinjon/heartrace/releases/tag/v1.0.4',
+      );
+      expect(
+        parsed.downloadUrl,
+        'https://github.com/Berlinjon/heartrace/releases/download/v1.0.4/HearTrace-v1.0.4.apk',
+      );
+    });
+
+    test('支持相对路径 Location', () {
+      expect(
+        extractReleaseTagFromLocation(
+          '/Berlinjon/heartrace/releases/tag/v1.0.4',
+          requestUri: requestUri,
+        ),
+        'v1.0.4',
+      );
+    });
+
+    test('非重定向状态或无法解析 tag 时返回 null', () {
+      expect(
+        parseGithubLatestReleaseRedirect(
+          statusCode: 200,
+          location:
+              'https://github.com/Berlinjon/heartrace/releases/tag/v1.0.4',
+          requestUri: requestUri,
+        ),
+        isNull,
+      );
+      expect(
+        parseGithubLatestReleaseRedirect(
+          statusCode: 302,
+          location: 'https://github.com/Berlinjon/heartrace/releases',
+          requestUri: requestUri,
+        ),
+        isNull,
+      );
+    });
+  });
+
   group('AppUpdateService 检查结果', () {
     test('远端版本更高时返回 updateAvailable，并带上 APK 直链', () async {
       late Uri requestedUri;
       late Map<String, String> requestedHeaders;
       final service = AppUpdateService(
         currentVersion: '1.0.2',
-        fetcher: (uri, {required headers, required timeout}) async {
-          requestedUri = uri;
-          requestedHeaders = headers;
-          expect(timeout, kAppUpdateTimeout);
-          return AppUpdateHttpResponse(
-            statusCode: 200,
-            body: jsonEncode(_releaseJson()),
-          );
-        },
+        fetcher:
+            (
+              uri, {
+              required headers,
+              required timeout,
+              followRedirects = true,
+            }) async {
+              requestedUri = uri;
+              requestedHeaders = headers;
+              expect(timeout, kAppUpdateTimeout);
+              expect(followRedirects, isTrue);
+              return AppUpdateHttpResponse(
+                statusCode: 200,
+                body: jsonEncode(_releaseJson()),
+              );
+            },
       );
 
       final result = await service.checkForUpdate();
@@ -139,12 +200,18 @@ void main() {
     test('远端版本不高于当前版本时返回 upToDate', () async {
       final service = AppUpdateService(
         currentVersion: '1.0.3',
-        fetcher: (uri, {required headers, required timeout}) async {
-          return AppUpdateHttpResponse(
-            statusCode: 200,
-            body: jsonEncode(_releaseJson(tagName: 'v1.0.3')),
-          );
-        },
+        fetcher:
+            (
+              uri, {
+              required headers,
+              required timeout,
+              followRedirects = true,
+            }) async {
+              return AppUpdateHttpResponse(
+                statusCode: 200,
+                body: jsonEncode(_releaseJson(tagName: 'v1.0.3')),
+              );
+            },
       );
 
       final result = await service.checkForUpdate();
@@ -152,30 +219,43 @@ void main() {
       expect((result as AppUpdateUpToDate).currentVersion, '1.0.3');
     });
 
-    test('非 200 响应返回带中文提示和发布页链接的 error', () async {
+    test('非 200 且非限流响应返回带中文提示和发布页链接的 error', () async {
       final service = AppUpdateService(
         currentVersion: kAppVersion,
-        fetcher: (uri, {required headers, required timeout}) async {
-          return const AppUpdateHttpResponse(
-            statusCode: 403,
-            body: 'forbidden',
-          );
-        },
+        fetcher:
+            (
+              uri, {
+              required headers,
+              required timeout,
+              followRedirects = true,
+            }) async {
+              expect(uri.toString(), kGithubLatestReleaseApiUrl);
+              return const AppUpdateHttpResponse(
+                statusCode: 500,
+                body: 'error',
+              );
+            },
       );
 
       final result = await service.checkForUpdate();
       expect(result, isA<AppUpdateError>());
       final error = result as AppUpdateError;
-      expect(error.message, contains('403'));
+      expect(error.message, contains('500'));
       expect(error.message, contains('检查更新失败'));
       expect(error.releasesUrl, kGithubReleasesPageUrl);
     });
 
     test('网络异常与超时返回友好中文 error', () async {
       final networkService = AppUpdateService(
-        fetcher: (uri, {required headers, required timeout}) async {
-          throw const SocketException('failed host lookup');
-        },
+        fetcher:
+            (
+              uri, {
+              required headers,
+              required timeout,
+              followRedirects = true,
+            }) async {
+              throw const SocketException('failed host lookup');
+            },
       );
       final networkResult = await networkService.checkForUpdate();
       expect(networkResult, isA<AppUpdateError>());
@@ -184,9 +264,15 @@ void main() {
 
       final timeoutService = AppUpdateService(
         timeout: const Duration(milliseconds: 20),
-        fetcher: (uri, {required headers, required timeout}) {
-          return Completer<AppUpdateHttpResponse>().future;
-        },
+        fetcher:
+            (
+              uri, {
+              required headers,
+              required timeout,
+              followRedirects = true,
+            }) {
+              return Completer<AppUpdateHttpResponse>().future;
+            },
       );
       final timeoutResult = await timeoutService.checkForUpdate();
       expect(timeoutResult, isA<AppUpdateError>());
@@ -212,6 +298,201 @@ void main() {
       final result = await service.checkForUpdate();
       expect(result, isA<AppUpdateAvailable>());
       expect((result as AppUpdateAvailable).latestVersion, '9.9.9');
+    });
+
+    test('API 返回 403 时降级解析 302 Location 并发现新版本', () async {
+      final requested = <Uri>[];
+      final followFlags = <bool>[];
+      final service = AppUpdateService(
+        currentVersion: '1.0.3',
+        fetcher:
+            (
+              uri, {
+              required headers,
+              required timeout,
+              followRedirects = true,
+            }) async {
+              requested.add(uri);
+              followFlags.add(followRedirects);
+              expect(timeout, kAppUpdateTimeout);
+              if (uri.toString() == kGithubLatestReleaseApiUrl) {
+                expect(headers['Accept'], 'application/vnd.github+json');
+                return const AppUpdateHttpResponse(
+                  statusCode: 403,
+                  body: 'rate limited',
+                );
+              }
+              expect(uri.toString(), kGithubLatestReleasePageUrl);
+              expect(followRedirects, isFalse);
+              expect(headers['User-Agent'], 'HearTrace/1.0.3');
+              return const AppUpdateHttpResponse(
+                statusCode: 302,
+                body: '',
+                headers: {
+                  'Location': 'https://github.com/Berlinjon/heartrace/releases/tag/v1.0.4',
+                },
+              );
+            },
+      );
+
+      final result = await service.checkForUpdate();
+      expect(requested.map((uri) => uri.toString()), [
+        kGithubLatestReleaseApiUrl,
+        kGithubLatestReleasePageUrl,
+      ]);
+      expect(followFlags, [true, false]);
+      expect(result, isA<AppUpdateAvailable>());
+      final available = result as AppUpdateAvailable;
+      expect(available.latestVersion, '1.0.4');
+      expect(available.releaseNotes, kAppUpdateFallbackReleaseNotes);
+      expect(
+        available.downloadUrl,
+        'https://github.com/Berlinjon/heartrace/releases/download/v1.0.4/HearTrace-v1.0.4.apk',
+      );
+      expect(
+        available.releasePageUrl,
+        'https://github.com/Berlinjon/heartrace/releases/tag/v1.0.4',
+      );
+    });
+
+    test('API 返回 429 时降级解析 302 Location，已是最新则返回 upToDate', () async {
+      final service = AppUpdateService(
+        currentVersion: '1.0.3',
+        fetcher:
+            (
+              uri, {
+              required headers,
+              required timeout,
+              followRedirects = true,
+            }) async {
+              if (uri.toString() == kGithubLatestReleaseApiUrl) {
+                return const AppUpdateHttpResponse(
+                  statusCode: 429,
+                  body: 'too many requests',
+                );
+              }
+              expect(uri.toString(), kGithubLatestReleasePageUrl);
+              expect(followRedirects, isFalse);
+              return const AppUpdateHttpResponse(
+                statusCode: 302,
+                body: '',
+                headers: {
+                  'location': 'https://github.com/Berlinjon/heartrace/releases/tag/v1.0.3',
+                },
+              );
+            },
+      );
+
+      final result = await service.checkForUpdate();
+      expect(result, isA<AppUpdateUpToDate>());
+      expect((result as AppUpdateUpToDate).currentVersion, '1.0.3');
+    });
+
+    test('API 限流后可解析相对路径 Location', () async {
+      final service = AppUpdateService(
+        currentVersion: '1.0.3',
+        fetcher:
+            (
+              uri, {
+              required headers,
+              required timeout,
+              followRedirects = true,
+            }) async {
+              if (uri.toString() == kGithubLatestReleaseApiUrl) {
+                return const AppUpdateHttpResponse(
+                  statusCode: 403,
+                  body: 'forbidden',
+                );
+              }
+              return const AppUpdateHttpResponse(
+                statusCode: 302,
+                body: '',
+                headers: {
+                  'Location': '/Berlinjon/heartrace/releases/tag/v1.0.5',
+                },
+              );
+            },
+      );
+
+      final result = await service.checkForUpdate();
+      expect(result, isA<AppUpdateAvailable>());
+      final available = result as AppUpdateAvailable;
+      expect(available.latestVersion, '1.0.5');
+      expect(
+        available.downloadUrl,
+        'https://github.com/Berlinjon/heartrace/releases/download/v1.0.5/HearTrace-v1.0.5.apk',
+      );
+    });
+
+    test('API 限流且网页降级也失败时返回友好中文 error', () async {
+      final service = AppUpdateService(
+        currentVersion: kAppVersion,
+        fetcher:
+            (
+              uri, {
+              required headers,
+              required timeout,
+              followRedirects = true,
+            }) async {
+              if (uri.toString() == kGithubLatestReleaseApiUrl) {
+                return const AppUpdateHttpResponse(
+                  statusCode: 403,
+                  body: 'forbidden',
+                );
+              }
+              return const AppUpdateHttpResponse(
+                statusCode: 500,
+                body: 'error',
+              );
+            },
+      );
+
+      final result = await service.checkForUpdate();
+      expect(result, isA<AppUpdateError>());
+      final error = result as AppUpdateError;
+      expect(error.message, contains('检查更新失败'));
+      expect(error.message, isNot(contains('403')));
+      expect(error.message, isNot(contains('500')));
+      expect(error.releasesUrl, kGithubReleasesPageUrl);
+    });
+
+    test('默认 HttpClient fetcher 在 API 403 后读取网页 302 Location', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        if (request.uri.path == '/api/latest') {
+          request.response.statusCode = 403;
+          request.response.write('rate limited');
+          await request.response.close();
+          return;
+        }
+        if (request.uri.path == '/releases/latest') {
+          expect(request.headers.value('accept'), 'text/html');
+          request.response.statusCode = 302;
+          request.response.headers.set(
+            'Location',
+            '/Berlinjon/heartrace/releases/tag/v9.9.9',
+          );
+          await request.response.close();
+          return;
+        }
+        fail('不应跟随重定向到 ${request.uri}');
+      });
+
+      final origin = 'http://${server.address.address}:${server.port}';
+      final service = AppUpdateService(
+        currentVersion: '1.0.3',
+        latestReleaseUri: Uri.parse('$origin/api/latest'),
+        latestReleasePageUri: Uri.parse('$origin/releases/latest'),
+      );
+      final result = await service.checkForUpdate();
+      expect(result, isA<AppUpdateAvailable>());
+      final available = result as AppUpdateAvailable;
+      expect(available.latestVersion, '9.9.9');
+      expect(
+        available.downloadUrl,
+        'https://github.com/Berlinjon/heartrace/releases/download/v9.9.9/HearTrace-v9.9.9.apk',
+      );
     });
   });
 }
