@@ -69,4 +69,9 @@ const List<OpenSourceLicenseItem> kOpenSourceLicenses = [
     purpose: '播放进度与偏好设置本地存储',
     license: 'BSD-3-Clause',
   ),
+  OpenSourceLicenseItem(
+    name: 'url_launcher',
+    purpose: '在系统浏览器中打开更新下载链接',
+    license: 'BSD-3-Clause',
+  ),
 ];

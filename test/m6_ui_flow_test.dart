@@ -72,6 +72,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('v$kAppVersionDisplay'), findsOneWidget);
+    expect(find.text('检查更新'), findsOneWidget);
     expect(find.text('隐私政策'), findsOneWidget);
     expect(find.text('开源组件许可证'), findsOneWidget);
 

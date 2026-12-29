@@ -7,6 +7,7 @@ import '../../core/audio/audio_models.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/settings/storage_usage.dart';
 import '../../core/subtitle/subtitle_sync.dart';
+import '../../core/update/app_update_service.dart';
 import 'licenses_page.dart';
 import 'privacy_policy_page.dart';
 import 'settings_providers.dart';
@@ -147,6 +148,7 @@ class SettingsPage extends ConsumerWidget {
             subtitle: Text('纯本地离线英语精听工具 · heartrace.app'),
             trailing: Text('v$kAppVersionDisplay'),
           ),
+          const _CheckUpdateTile(),
           ListTile(
             leading: const Icon(Icons.privacy_tip_outlined),
             title: const Text('隐私政策'),
@@ -169,6 +171,140 @@ class SettingsPage extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _CheckUpdateTile extends ConsumerStatefulWidget {
+  const _CheckUpdateTile();
+
+  @override
+  ConsumerState<_CheckUpdateTile> createState() => _CheckUpdateTileState();
+}
+
+class _CheckUpdateTileState extends ConsumerState<_CheckUpdateTile> {
+  bool _checking = false;
+
+  Future<void> _checkForUpdate() async {
+    if (_checking) return;
+    setState(() => _checking = true);
+    late final AppUpdateCheckResult result;
+    try {
+      result = await ref.read(appUpdateServiceProvider).checkForUpdate();
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+    if (!mounted) return;
+    switch (result) {
+      case AppUpdateUpToDate(:final currentVersion):
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('当前已是最新版本（v$currentVersion）')));
+      case AppUpdateAvailable():
+        await _showUpdateAvailableDialog(result);
+      case AppUpdateError():
+        await _showUpdateErrorDialog(result);
+    }
+  }
+
+  Future<void> _showUpdateAvailableDialog(AppUpdateAvailable result) async {
+    final notes = result.releaseNotes.trim().isEmpty
+        ? '本次更新未提供详细说明，可前往发布页查看。'
+        : result.releaseNotes.trim();
+    final shouldDownload = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('发现新版本'),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('最新版本：v${result.latestVersion}'),
+                const SizedBox(height: 12),
+                Text(notes),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              key: const ValueKey('settings_check_update_later'),
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('稍后再说'),
+            ),
+            FilledButton(
+              key: const ValueKey('settings_check_update_download'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('下载新版本'),
+            ),
+          ],
+        );
+      },
+    );
+    if (shouldDownload == true && mounted) {
+      await _openUrl(result.downloadUrl, fallbackMessage: '无法打开下载链接，请稍后重试');
+    }
+  }
+
+  Future<void> _showUpdateErrorDialog(AppUpdateError result) async {
+    final shouldOpen = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('检查更新失败'),
+          content: Text(result.message),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('关闭'),
+            ),
+            FilledButton(
+              key: const ValueKey('settings_check_update_open_releases'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('打开发布页'),
+            ),
+          ],
+        );
+      },
+    );
+    if (shouldOpen == true && mounted) {
+      await _openUrl(result.releasesUrl, fallbackMessage: '无法打开发布页，请稍后重试');
+    }
+  }
+
+  Future<void> _openUrl(String url, {required String fallbackMessage}) async {
+    final uri = Uri.tryParse(url);
+    var launched = false;
+    if (uri != null) {
+      try {
+        launched = await ref.read(externalUrlLauncherProvider)(uri);
+      } catch (_) {
+        launched = false;
+      }
+    }
+    if (!launched && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(fallbackMessage)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      key: const ValueKey('settings_check_update'),
+      leading: const Icon(Icons.system_update_outlined),
+      title: const Text('检查更新'),
+      subtitle: const Text('当前版本 v$kAppVersion'),
+      trailing: _checking
+          ? const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Text('v$kAppVersion'),
+      enabled: !_checking,
+      onTap: _checking ? null : () => unawaited(_checkForUpdate()),
     );
   }
 }

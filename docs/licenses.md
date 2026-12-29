@@ -19,3 +19,4 @@
 | audio_service | 后台播放与锁屏媒体控制 | MIT |
 | audio_session | 音频焦点与系统中断管理 | MIT |
 | shared_preferences | 播放进度、倍速与偏好设置本地存储 | BSD-3-Clause |
+| url_launcher | 在系统浏览器中打开更新下载链接 | BSD-3-Clause |

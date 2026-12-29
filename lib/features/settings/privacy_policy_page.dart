@@ -40,7 +40,7 @@ class PrivacyPolicyPage extends StatelessWidget {
           const SizedBox(height: 20),
           const _PolicySection(
             title: '1. 纯本地离线运行',
-            body: '本应用无需注册登录，不设云端账号体系，不接入第三方广告或行为统计 SDK。所有精听功能均在您的设备本地离线完成。',
+            body: '本应用无需注册登录，不设云端账号体系，不接入第三方广告或行为统计 SDK。所有精听功能均在您的设备本地离线完成。仅在您主动点击「检查更新」时，应用会向 GitHub 请求最新发布信息，不会附带音频、字幕或个人数据。',
           ),
           const _PolicySection(
             title: '2. 您的音频与学习数据',
@@ -50,7 +50,8 @@ class PrivacyPolicyPage extends StatelessWidget {
             title: '3. 系统权限用途说明',
             body:
                 '• 文件选择权限：仅在您主动点击「导入」时读取所选音频或字幕文件并复制到应用本地目录。\n'
-                '• 后台音频播放权限：仅用于锁屏或切换应用后继续播放精听音频，并支持锁屏媒体控制。',
+                '• 后台音频播放权限：仅用于锁屏或切换应用后继续播放精听音频，并支持锁屏媒体控制。\n'
+                '• 网络访问权限：仅用于您主动检查更新时获取 GitHub 最新发布信息，以及在系统浏览器中打开下载页。',
           ),
           const _PolicySection(
             title: '4. 数据管理与清除',
