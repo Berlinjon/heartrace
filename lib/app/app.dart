@@ -39,14 +39,14 @@ final GoRouter _router = GoRouter(
   ],
 );
 
-class TingjianApp extends ConsumerWidget {
-  const TingjianApp({super.key});
+class HearTraceApp extends ConsumerWidget {
+  const HearTraceApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(appSettingsProvider.select((s) => s.themeMode));
     return MaterialApp.router(
-      title: '听见',
+      title: '听迹',
       debugShowCheckedModeBanner: false,
       themeMode: themeMode,
       theme: ThemeData(colorSchemeSeed: _kBrandSeedColor, useMaterial3: true),

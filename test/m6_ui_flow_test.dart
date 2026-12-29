@@ -4,20 +4,20 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tingjian/app/app.dart';
-import 'package:tingjian/core/database/app_database.dart';
-import 'package:tingjian/core/settings/app_settings.dart';
-import 'package:tingjian/core/settings/storage_usage.dart';
-import 'package:tingjian/core/subtitle/subtitle_sync.dart';
-import 'package:tingjian/features/favorites/favorites_providers.dart';
-import 'package:tingjian/features/library/library_page.dart';
-import 'package:tingjian/features/library/library_providers.dart';
-import 'package:tingjian/features/library/sample_data.dart';
-import 'package:tingjian/features/player/player_providers.dart';
-import 'package:tingjian/features/player/subtitle_sync_view.dart';
-import 'package:tingjian/features/settings/open_source_licenses.dart';
-import 'package:tingjian/features/settings/settings_page.dart';
-import 'package:tingjian/features/settings/settings_providers.dart';
+import 'package:heartrace/app/app.dart';
+import 'package:heartrace/core/database/app_database.dart';
+import 'package:heartrace/core/settings/app_settings.dart';
+import 'package:heartrace/core/settings/storage_usage.dart';
+import 'package:heartrace/core/subtitle/subtitle_sync.dart';
+import 'package:heartrace/features/favorites/favorites_providers.dart';
+import 'package:heartrace/features/library/library_page.dart';
+import 'package:heartrace/features/library/library_providers.dart';
+import 'package:heartrace/features/library/sample_data.dart';
+import 'package:heartrace/features/player/player_providers.dart';
+import 'package:heartrace/features/player/subtitle_sync_view.dart';
+import 'package:heartrace/features/settings/open_source_licenses.dart';
+import 'package:heartrace/features/settings/settings_page.dart';
+import 'package:heartrace/features/settings/settings_providers.dart';
 
 import 'fake_audio_engine.dart';
 
@@ -95,7 +95,7 @@ void main() {
     expect(find.text('查看完整 Flutter 系统许可证声明'), findsOneWidget);
   });
 
-  testWidgets('主题模式设置实时作用于 TingjianApp', (tester) async {
+  testWidgets('主题模式设置实时作用于 HearTraceApp', (tester) async {
     final settingsStorage = InMemoryAppSettingsStorage(
       const AppSettings(themeMode: ThemeMode.dark),
     );
@@ -110,7 +110,7 @@ void main() {
             (ref) async => StorageUsageSummary.empty,
           ),
         ],
-        child: const TingjianApp(),
+        child: const HearTraceApp(),
       ),
     );
     await tester.pumpAndSettle();
@@ -168,7 +168,7 @@ void main() {
 
   testWidgets('空资料库点击「加载示例资料」一键写入并展示示例音频', (tester) async {
     final db = AppDatabase(NativeDatabase.memory());
-    final docsDir = Directory.systemTemp.createTempSync('tingjian_m6_lib_');
+    final docsDir = Directory.systemTemp.createTempSync('heartrace_m6_lib_');
     addTearDown(() async {
       await db.close();
       if (docsDir.existsSync()) docsDir.deleteSync(recursive: true);
@@ -190,13 +190,13 @@ void main() {
 
     await tester.runAsync(() async {
       await tester.tap(find.byKey(const ValueKey('load_sample_material_btn')));
-      // 等待 WAV 合成写盘与 Drift 入库完成
-      await Future<void>.delayed(const Duration(milliseconds: 250));
+      // 等待内置 MP3 写盘与 Drift 入库完成
+      await Future<void>.delayed(const Duration(milliseconds: 400));
     });
     await tester.pumpAndSettle();
 
     expect(find.text(kSampleMaterialTitle), findsOneWidget);
-    expect(find.text('6 句字幕'), findsOneWidget);
+    expect(find.text('8 句字幕'), findsOneWidget);
 
     // 卸载包含 Drift 流监听的页面并排空零时长定时器
     await tester.pumpWidget(const SizedBox.shrink());
@@ -205,7 +205,9 @@ void main() {
 
   testWidgets('资料库点击已丢失音频文件时友好提示而不崩溃', (tester) async {
     final db = AppDatabase(NativeDatabase.memory());
-    final docsDir = Directory.systemTemp.createTempSync('tingjian_m6_missing_');
+    final docsDir = Directory.systemTemp.createTempSync(
+      'heartrace_m6_missing_',
+    );
     addTearDown(() async {
       await db.close();
       if (docsDir.existsSync()) docsDir.deleteSync(recursive: true);

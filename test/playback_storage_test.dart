@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:tingjian/core/audio/playback_storage.dart';
-import 'package:tingjian/core/subtitle/subtitle_sync.dart';
+import 'package:heartrace/core/audio/playback_storage.dart';
+import 'package:heartrace/core/subtitle/subtitle_sync.dart';
 
 void main() {
   setUp(() {

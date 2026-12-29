@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tingjian/core/subtitle/subtitle_sync.dart';
+import 'package:heartrace/core/subtitle/subtitle_sync.dart';
 
 void main() {
   const cues = [
@@ -14,8 +14,8 @@ void main() {
       idx: 1,
       startMs: 3500,
       endMs: 6000,
-      en: 'Welcome to Tingjian.',
-      zh: '欢迎来到听见。',
+      en: 'Welcome to HearTrace.',
+      zh: '欢迎来到听迹。',
     ),
     TimedSubtitle(
       idx: 2,

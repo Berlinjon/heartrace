@@ -8,7 +8,7 @@ import 'player_controller.dart';
 import 'player_state.dart';
 
 /// 底层音频引擎 Provider。
-/// 真实运行时在 `main.dart` 中通过 `AudioService.init` 注入 `TingjianAudioHandler`；
+/// 真实运行时在 `main.dart` 中通过 `AudioService.init` 注入 `HearTraceAudioHandler`；
 /// 测试中可按需覆写为 `FakeAudioEngine`，默认使用不依赖平台通道的 `NoopAudioEngine`。
 final audioEngineProvider = Provider<AudioEngine>(
   (ref) => const NoopAudioEngine(),

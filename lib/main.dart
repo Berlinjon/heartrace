@@ -4,8 +4,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/app.dart';
 import 'core/audio/audio_engine.dart';
+import 'core/audio/heartrace_audio_handler.dart';
 import 'core/audio/playback_storage.dart';
-import 'core/audio/tingjian_audio_handler.dart';
 import 'core/settings/app_settings.dart';
 import 'features/player/player_providers.dart';
 import 'features/settings/settings_providers.dart';
@@ -19,9 +19,9 @@ Future<void> main() async {
 
   AudioEngine audioEngine;
   try {
-    audioEngine = await TingjianAudioHandler.init();
+    audioEngine = await HearTraceAudioHandler.init();
   } catch (_) {
-    audioEngine = TingjianAudioHandler();
+    audioEngine = HearTraceAudioHandler();
   }
 
   runApp(
@@ -31,7 +31,7 @@ Future<void> main() async {
         playbackStorageProvider.overrideWithValue(storage),
         appSettingsStorageProvider.overrideWithValue(settingsStorage),
       ],
-      child: const TingjianApp(),
+      child: const HearTraceApp(),
     ),
   );
 }

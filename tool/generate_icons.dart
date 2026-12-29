@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-/// 100% 原创「听见」应用图标生成器（纯 Dart 零第三方依赖）。
+/// 100% 原创「听迹 · HearTrace」应用图标生成器（纯 Dart 零第三方依赖）。
 ///
 /// 视觉设计：
 /// - 底色：品牌深青绿细腻渐变（#358B77 → #1C5B4D）

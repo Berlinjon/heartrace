@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tingjian/core/subtitle/subtitle.dart';
+import 'package:heartrace/core/subtitle/subtitle.dart';
 
 void main() {
   test('解析 SRT', () {

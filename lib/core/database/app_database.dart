@@ -52,7 +52,7 @@ class Favorites extends Table {
 @DriftDatabase(tables: [MediaItems, SubtitleLines, Favorites])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
-    : super(executor ?? driftDatabase(name: 'tingjian'));
+    : super(executor ?? driftDatabase(name: 'heartrace'));
 
   @override
   int get schemaVersion => 2;

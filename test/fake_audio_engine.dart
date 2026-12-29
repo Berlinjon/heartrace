@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:tingjian/core/audio/audio_engine.dart';
-import 'package:tingjian/core/audio/audio_models.dart';
+import 'package:heartrace/core/audio/audio_engine.dart';
+import 'package:heartrace/core/audio/audio_models.dart';
 
 /// 供单元测试与 Widget 测试使用的内存假音频引擎。
 class FakeAudioEngine implements AudioEngine {

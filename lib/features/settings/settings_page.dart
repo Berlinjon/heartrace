@@ -143,8 +143,8 @@ class SettingsPage extends ConsumerWidget {
           const _SectionHeader(title: '关于与合规'),
           const ListTile(
             leading: Icon(Icons.headphones_outlined),
-            title: Text('听见 · 英语精听'),
-            subtitle: Text('纯本地离线英语精听工具'),
+            title: Text('听迹 · HearTrace'),
+            subtitle: Text('纯本地离线英语精听工具 · heartrace.app'),
             trailing: Text('v$kAppVersionDisplay'),
           ),
           ListTile(

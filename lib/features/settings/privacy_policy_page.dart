@@ -27,7 +27,7 @@ class PrivacyPolicyPage extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    '「听见」是一款纯本地离线运行的英语精听工具。我们不收集、不上传、也不共享您的任何音频文件、字幕文本或个人数据。',
+                    '「听迹 · HearTrace」是一款纯本地离线运行的英语精听工具。我们不收集、不上传、也不共享您的任何音频文件、字幕文本或个人数据。',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: colors.onPrimaryContainer,
                       height: 1.5,

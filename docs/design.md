@@ -1,4 +1,8 @@
-# 听见（tingjian）设计方案
+# 听迹 · HearTrace 设计方案
+
+仓库：[https://github.com/Berlinjon/heartrace](https://github.com/Berlinjon/heartrace)  
+官网：[https://heartrace.app](https://heartrace.app)  
+包名：Android `applicationId` / `namespace` 与 iOS `PRODUCT_BUNDLE_IDENTIFIER` 均为 `com.berlinjon.heartrace`。Flutter 工程名为 `heartrace`。
 
 ## 1. 目标与原则
 - 一款专注「英语精听与泛听」的音频学习 App，Flutter + Dart，优先 iOS / Android。
