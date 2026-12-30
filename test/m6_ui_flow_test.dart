@@ -44,8 +44,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('偏好设置'), findsOneWidget);
-    expect(find.text('存储管理'), findsOneWidget);
-    expect(find.text('2.0 MB（3 个文件）'), findsOneWidget);
 
     // 切换倍速、字幕模式、字幕字号和主题
     await tester.tap(find.byKey(const ValueKey('settings_speed_1.5')));
@@ -67,8 +65,21 @@ void main() {
     expect(saved.subtitleFontSize, SubtitleFontSize.large);
     expect(saved.themeMode, ThemeMode.dark);
 
+    // 新增「跟读与评分」后存储区块可能落在默认视口之外，需滚动后再断言。
+    await tester.scrollUntilVisible(
+      find.text('2.0 MB（3 个文件）'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('存储管理'), findsOneWidget);
+    expect(find.text('2.0 MB（3 个文件）'), findsOneWidget);
+
     // 向下滚动查看关于与合规
-    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.scrollUntilVisible(
+      find.text('开源组件许可证'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('v$kAppVersionDisplay'), findsOneWidget);
@@ -80,7 +91,10 @@ void main() {
     await tester.tap(find.text('隐私政策'));
     await tester.pumpAndSettle();
     expect(find.textContaining('纯本地离线运行'), findsWidgets);
-    expect(find.textContaining('绝不会上传至任何服务器'), findsOneWidget);
+    expect(
+      find.textContaining('不向 HearTrace 服务器上传您的音频、字幕或个人数据'),
+      findsOneWidget,
+    );
 
     // 返回设置页再进入开源组件许可证页
     await tester.pageBack();
