@@ -25,8 +25,11 @@ class _FakeVoiceRecorder implements VoiceRecorderService {
   Future<bool> hasPermission() async => true;
 
   @override
-  Future<String> start({required String fileNamePrefix}) async =>
-      '/tmp/$fileNamePrefix.wav';
+  Future<bool> isRecording() async => false;
+
+  @override
+  Future<String> start({String? fileNamePrefix}) async =>
+      '/tmp/${fileNamePrefix ?? 'clip'}.wav';
 
   @override
   Future<VoiceRecordingClip?> stop() async => null;
