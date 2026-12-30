@@ -9,6 +9,7 @@ import '../favorites/favorite_utils.dart';
 import '../favorites/favorites_providers.dart';
 import 'player_providers.dart';
 import 'player_state.dart';
+import 'shadowing_practice_sheet.dart';
 import 'subtitle_sync_view.dart';
 
 /// 播放器页面：支持播放/暂停、进度条拖动、0.5–2.0 倍速、双语字幕同步，
@@ -74,6 +75,51 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       isScrollControlled: true,
       showDragHandle: true,
       builder: (_) => _DictationCheckSheet(cue: cue),
+    );
+  }
+
+  Future<void> _showShadowingSheet(
+    BuildContext context,
+    PlaybackTrack track,
+    TimedSubtitle cue,
+    List<TimedSubtitle> allCues,
+  ) async {
+    final state = ref.read(playerControllerProvider);
+    final ctl = ref.read(playerControllerProvider.notifier);
+    if (state.playing) {
+      await ctl.pause();
+    }
+    if (!context.mounted) return;
+
+    final idx = allCues.indexOf(cue);
+    final nextCue =
+        idx >= 0 && idx + 1 < allCues.length ? allCues[idx + 1] : null;
+    final startMs = (cue.startMs + state.subtitleOffsetMs).clamp(0, 1 << 30);
+    var endMs = cue.endMs > cue.startMs
+        ? cue.endMs + state.subtitleOffsetMs
+        : (nextCue != null && nextCue.startMs > cue.startMs
+              ? nextCue.startMs + state.subtitleOffsetMs
+              : startMs + 3000);
+    if (endMs <= startMs) {
+      endMs = startMs + 3000;
+    }
+    if (state.duration.inMilliseconds > 0 &&
+        endMs > state.duration.inMilliseconds) {
+      endMs = state.duration.inMilliseconds;
+    }
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => ShadowingPracticeSheet(
+        track: track,
+        cue: cue,
+        clipStart: Duration(milliseconds: startMs),
+        clipEnd: Duration(milliseconds: endMs),
+        onSaveSentenceFavorite: () =>
+            unawaited(_toggleSentenceFavorite(track, cue)),
+      ),
     );
   }
 
@@ -332,6 +378,14 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                                 ),
                                 onOpenDictation: (cue) => unawaited(
                                   _showDictationSheet(context, cue),
+                                ),
+                                onOpenShadowing: (cue) => unawaited(
+                                  _showShadowingSheet(
+                                    context,
+                                    track,
+                                    cue,
+                                    loadedCues,
+                                  ),
                                 ),
                               ),
                             ),

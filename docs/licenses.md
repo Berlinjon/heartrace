@@ -20,3 +20,5 @@
 | audio_session | 音频焦点与系统中断管理 | MIT |
 | shared_preferences | 播放进度、倍速与偏好设置本地存储 | BSD-3-Clause |
 | url_launcher | 在系统浏览器中打开更新下载链接 | BSD-3-Clause |
+| record | 跟读录音（输出 16kHz 单声道 PCM WAV） | BSD-3-Clause |
+| flutter_secure_storage | 加密保存用户自定义的发音评估 API Key | BSD-3-Clause |

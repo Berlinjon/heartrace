@@ -74,4 +74,14 @@ const List<OpenSourceLicenseItem> kOpenSourceLicenses = [
     purpose: '在系统浏览器中打开更新下载链接',
     license: 'BSD-3-Clause',
   ),
+  OpenSourceLicenseItem(
+    name: 'record',
+    purpose: '跟读录音（输出 16kHz 单声道 PCM WAV）',
+    license: 'BSD-3-Clause',
+  ),
+  OpenSourceLicenseItem(
+    name: 'flutter_secure_storage',
+    purpose: '加密保存用户自定义的发音评估 API Key',
+    license: 'BSD-3-Clause',
+  ),
 ];

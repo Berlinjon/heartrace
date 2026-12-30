@@ -49,13 +49,48 @@ class Favorites extends Table {
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 
-@DriftDatabase(tables: [MediaItems, SubtitleLines, Favorites])
+/// 单句发音评分历史表（纯本地存储，原音频删除时级联清理）。
+class PronunciationScores extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get mediaId =>
+      integer().references(MediaItems, #id, onDelete: KeyAction.cascade)();
+  IntColumn get startMs => integer()();
+  RealColumn get overallScore => real()();
+  RealColumn get accuracyScore => real()();
+  RealColumn get fluencyScore => real()();
+  RealColumn get completenessScore => real()();
+  TextColumn get wordResultsJson => text().withDefault(const Constant('[]'))();
+  TextColumn get provider => text().withDefault(const Constant('azure_speech'))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+/// 轻量间隔复习排期表（预留 1→3→7→14 天软提醒调度，与评分联动）。
+class ReviewSchedules extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get mediaId => integer()
+      .unique()
+      .references(MediaItems, #id, onDelete: KeyAction.cascade)();
+  IntColumn get stage => integer().withDefault(const Constant(0))();
+  DateTimeColumn get nextReviewAt => dateTime()();
+  RealColumn get lastScore => real().nullable()();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+@DriftDatabase(
+  tables: [
+    MediaItems,
+    SubtitleLines,
+    Favorites,
+    PronunciationScores,
+    ReviewSchedules,
+  ],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'heartrace'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -63,6 +98,10 @@ class AppDatabase extends _$AppDatabase {
     onUpgrade: (m, from, to) async {
       if (from < 2) {
         await m.createTable(favorites);
+      }
+      if (from < 3) {
+        await m.createTable(pronunciationScores);
+        await m.createTable(reviewSchedules);
       }
     },
     beforeOpen: (details) async {
@@ -222,4 +261,56 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> deleteFavorite(int id) =>
       (delete(favorites)..where((t) => t.id.equals(id))).go();
+
+  // ---- 发音评分与轻量复习排期 ----
+
+  Future<int> savePronunciationScore({
+    required int mediaId,
+    required int startMs,
+    required double overallScore,
+    required double accuracyScore,
+    required double fluencyScore,
+    required double completenessScore,
+    String wordResultsJson = '[]',
+    String provider = 'azure_speech',
+  }) => into(pronunciationScores).insert(
+    PronunciationScoresCompanion.insert(
+      mediaId: mediaId,
+      startMs: startMs,
+      overallScore: overallScore,
+      accuracyScore: accuracyScore,
+      fluencyScore: fluencyScore,
+      completenessScore: completenessScore,
+      wordResultsJson: Value(wordResultsJson),
+      provider: Value(provider),
+    ),
+  );
+
+  Stream<List<PronunciationScore>> watchPronunciationScoresForMedia(
+    int mediaId,
+  ) => (select(pronunciationScores)
+        ..where((t) => t.mediaId.equals(mediaId))
+        ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+      .watch();
+
+  Future<void> upsertReviewSchedule({
+    required int mediaId,
+    required int stage,
+    required DateTime nextReviewAt,
+    double? lastScore,
+  }) => into(reviewSchedules).insertOnConflictUpdate(
+    ReviewSchedulesCompanion(
+      mediaId: Value(mediaId),
+      stage: Value(stage),
+      nextReviewAt: Value(nextReviewAt),
+      lastScore: Value(lastScore),
+      updatedAt: Value(DateTime.now()),
+    ),
+  );
+
+  Stream<List<ReviewSchedule>> watchDueReviewSchedules(DateTime now) =>
+      (select(reviewSchedules)
+            ..where((t) => t.nextReviewAt.isSmallerOrEqualValue(now))
+            ..orderBy([(t) => OrderingTerm.asc(t.nextReviewAt)]))
+          .watch();
 }

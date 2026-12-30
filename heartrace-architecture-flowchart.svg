@@ -1,0 +1,590 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="architectureSvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 900" width="1400" height="900" role="img" aria-label="48 小时从 M0 到 v1.0.3：听迹 · HearTrace 工程架构与发布全景图">
+      <defs>
+        <!-- Crisp dot grid pattern -->
+        <pattern id="dotGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+          <circle cx="1.5" cy="1.5" r="1" fill="#CBD5E1" opacity="0.42"/>
+        </pattern>
+
+        <!-- Soft card drop shadow -->
+        <filter id="cardShadow" x="-4%" y="-6%" width="108%" height="118%">
+          <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#172538" flood-opacity="0.06"/>
+        </filter>
+        <filter id="heroShadow" x="-4%" y="-6%" width="108%" height="118%">
+          <feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#172538" flood-opacity="0.16"/>
+        </filter>
+
+        <!-- Orthogonal arrow markers -->
+        <marker id="arrowNavy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#172538"/>
+        </marker>
+        <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#0F766E"/>
+        </marker>
+        <marker id="arrowAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#D97706"/>
+        </marker>
+        <marker id="arrowSlate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#94A3B8"/>
+        </marker>
+
+        <!-- Subtle header accent bar gradient -->
+        <linearGradient id="brandBar" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#172538"/>
+          <stop offset="55%" stop-color="#0F766E"/>
+          <stop offset="100%" stop-color="#E89F3C"/>
+        </linearGradient>
+
+        <!-- Featured dark release card gradient -->
+        <linearGradient id="darkReleaseBg" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#172538"/>
+          <stop offset="100%" stop-color="#1E334D"/>
+        </linearGradient>
+
+        <style>
+          .sans {
+            font-family: "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+          }
+          .mono {
+            font-family: "JetBrains Mono", "SF Mono", "Fira Code", Menlo, Monaco, Consolas, monospace;
+          }
+          .card-title {
+            font-family: "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+            font-size: 16px;
+            font-weight: 700;
+            fill: #172538;
+          }
+          .section-label {
+            font-family: "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+            font-size: 13.5px;
+            font-weight: 700;
+            fill: #172538;
+            letter-spacing: 0.2px;
+          }
+          .body-text {
+            font-family: "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+            font-size: 12px;
+            font-weight: 500;
+            fill: #334155;
+          }
+          .sub-text {
+            font-family: "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+            font-size: 11px;
+            font-weight: 400;
+            fill: #64748B;
+          }
+          .code-inline {
+            font-family: "JetBrains Mono", "SF Mono", "Fira Code", Menlo, Monaco, Consolas, monospace;
+            font-size: 11.2px;
+            font-weight: 600;
+            fill: #0F766E;
+          }
+          .code-navy {
+            font-family: "JetBrains Mono", "SF Mono", "Fira Code", Menlo, Monaco, Consolas, monospace;
+            font-size: 11.2px;
+            font-weight: 600;
+            fill: #172538;
+          }
+          .pill-text {
+            font-family: "JetBrains Mono", "SF Mono", "Fira Code", Menlo, Monaco, Consolas, monospace;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.35px;
+          }
+        </style>
+      </defs>
+
+      <!-- ================= BACKGROUND ================= -->
+      <rect x="0" y="0" width="1400" height="900" fill="#F8FAFC"/>
+      <rect x="0" y="0" width="1400" height="900" fill="url(#dotGrid)"/>
+      <!-- Top hairline brand accent -->
+      <rect x="0" y="0" width="1400" height="5" fill="url(#brandBar)"/>
+
+      <!-- ================= HEADER BAND (y: 24 -> 98) ================= -->
+      <g id="header">
+        <!-- HearTrace brand mark -->
+        <rect x="36" y="28" width="46" height="46" rx="11" fill="#172538"/>
+        <!-- Minimalist pulse bars echoing "听迹 · HearTrace" -->
+        <rect x="47" y="47" width="4.5" height="10" rx="2.2" fill="#FFFFFF" opacity="0.65"/>
+        <rect x="54.5" y="39" width="4.5" height="24" rx="2.2" fill="#2DD4BF"/>
+        <rect x="62" y="43" width="4.5" height="16" rx="2.2" fill="#E89F3C"/>
+        <rect x="69.5" y="49" width="4.5" height="8" rx="2.2" fill="#FFFFFF" opacity="0.65"/>
+
+        <!-- Title & subtitle -->
+        <text x="96" y="49" class="sans" font-size="22.5" font-weight="800" fill="#172538" letter-spacing="-0.2">48 小时从 M0 到 v1.0.3：听迹 · HearTrace 开发复盘</text>
+        <text x="96" y="71" class="sans" font-size="12.5" font-weight="500" fill="#64748B">工程流转主线 · App 核心技术栈 · 自动化 CI/CD 与下一步防线</text>
+
+        <!-- Right-side compact legend + key stats -->
+        <rect x="932" y="27" width="432" height="50" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+        <!-- Legend row -->
+        <g transform="translate(948, 44)">
+          <rect x="0" y="-7" width="12" height="12" rx="3" fill="#172538"/>
+          <text x="18" y="3" class="sans" font-size="11.5" font-weight="600" fill="#334155">主线与发布</text>
+
+          <rect x="96" y="-7" width="12" height="12" rx="3" fill="#0F766E"/>
+          <text x="114" y="3" class="sans" font-size="11.5" font-weight="600" fill="#334155">核心工具链</text>
+
+          <rect x="192" y="-7" width="12" height="12" rx="3" fill="#FFFBEB" stroke="#E89F3C" stroke-width="1.6" stroke-dasharray="2.5,2"/>
+          <text x="210" y="3" class="sans" font-size="11.5" font-weight="600" fill="#92400E">热修 / 防线 / 待补</text>
+
+          <line x1="316" y1="-9" x2="316" y2="11" stroke="#E2E8F0" stroke-width="1"/>
+          <text x="328" y="3" class="mono" font-size="11.5" font-weight="700" fill="#172538">johnbuilds.xyz</text>
+        </g>
+        <!-- Quick date tag under legend inside box -->
+        <text x="948" y="68" class="mono" font-size="10.5" font-weight="600" fill="#64748B">2026-12-28 → 12-29  ·  8,738 LOC  ·  27 测试文件 / 133 用例全绿</text>
+
+        <!-- Hairline divider under header -->
+        <line x1="36" y1="94" x2="1364" y2="94" stroke="#E2E8F0" stroke-width="1.2"/>
+      </g>
+
+      <!-- ================= ROW 1: 48 小时开发流转主线 ================= -->
+      <g id="row1">
+        <!-- Section header -->
+        <rect x="36" y="110" width="26" height="20" rx="5" fill="#172538"/>
+        <text x="49" y="124" text-anchor="middle" class="mono" font-size="11" font-weight="700" fill="#FFFFFF">01</text>
+        <text x="72" y="125" class="section-label">48 小时开发流转主线（2026-12-28 → 12-29）</text>
+        <text x="1364" y="125" text-anchor="end" class="mono" font-size="11" font-weight="600" fill="#64748B">MVP 边界 → 骨架搭建 → 工程迭代 → 正式发版</text>
+
+        <!-- CARD 1: 规范与设计 (x:36, w:311, y:140, h:186) -->
+        <g filter="url(#cardShadow)">
+          <rect x="36" y="140" width="311" height="186" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+          <path d="M 48 140 L 335 140 Q 347 140 347 152 L 347 145 L 36 145 L 36 152 Q 36 140 48 140 Z" fill="#172538"/>
+        </g>
+        <rect x="52" y="158" width="96" height="20" rx="10" fill="#F1F5F9"/>
+        <text x="100" y="171.5" text-anchor="middle" class="pill-text" fill="#172538">STEP 1 · 边界</text>
+        <text x="52" y="200" class="card-title">规范与设计</text>
+
+        <!-- Item list inside Card 1 -->
+        <g transform="translate(52, 224)">
+          <rect x="0" y="-9" width="5" height="5" rx="1" fill="#0F766E"/>
+          <text x="13" y="-2" class="code-inline">docs/design.md</text>
+          <text x="114" y="-2" class="body-text">（MVP 非目标边界）</text>
+
+          <rect x="0" y="17" width="5" height="5" rx="1" fill="#0F766E"/>
+          <text x="13" y="24" class="code-inline">README.md</text>
+          <text x="90" y="24" class="body-text">项目说明与快速上手</text>
+
+          <rect x="0" y="43" width="5" height="5" rx="1" fill="#0F766E"/>
+          <text x="13" y="50" class="code-inline">docs/licenses.md</text>
+          <text x="13" y="68" class="sub-text">MIT / BSD-3-Clause 开源合规清单</text>
+
+          <rect x="0" y="81" width="5" height="5" rx="1" fill="#0F766E"/>
+          <text x="13" y="88" class="code-inline">docs/release.md</text>
+          <text x="128" y="88" class="body-text">发版检查规范</text>
+        </g>
+
+        <!-- Arrow 1 -> 2 -->
+        <line x1="347" y1="233" x2="372" y2="233" stroke="#172538" stroke-width="2" marker-end="url(#arrowNavy)"/>
+
+        <!-- CARD 2: Day 1 骨架（6h） (x:375, w:311, y:140, h:186) -->
+        <g filter="url(#cardShadow)">
+          <rect x="375" y="140" width="311" height="186" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+          <path d="M 387 140 L 674 140 Q 686 140 686 152 L 686 145 L 375 145 L 375 152 Q 375 140 387 140 Z" fill="#0F766E"/>
+        </g>
+        <rect x="391" y="158" width="106" height="20" rx="10" fill="#F0FDFA" stroke="#99F6E4" stroke-width="0.8"/>
+        <text x="444" y="171.5" text-anchor="middle" class="pill-text" fill="#0F766E">STEP 2 · M0–M6</text>
+        <text x="391" y="200" class="card-title">Day 1 骨架（6h）</text>
+
+        <!-- M0–M6 compact stepper grid -->
+        <g transform="translate(391, 214)">
+          <!-- Row A -->
+          <rect x="0" y="0" width="84" height="28" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+          <text x="42" y="18" text-anchor="middle" class="sans" font-size="11.2" font-weight="600" fill="#172538">三标签外壳</text>
+
+          <line x1="84" y1="14" x2="96" y2="14" stroke="#94A3B8" stroke-width="1.5" marker-end="url(#arrowSlate)"/>
+
+          <rect x="98" y="0" width="84" height="28" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+          <text x="140" y="18" text-anchor="middle" class="sans" font-size="11.2" font-weight="600" fill="#172538">导入存储</text>
+
+          <line x1="182" y1="14" x2="194" y2="14" stroke="#94A3B8" stroke-width="1.5" marker-end="url(#arrowSlate)"/>
+
+          <rect x="196" y="0" width="83" height="28" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+          <text x="237.5" y="18" text-anchor="middle" class="sans" font-size="11.2" font-weight="600" fill="#172538">播控后台</text>
+
+          <!-- Connector bend from Row A end down to Row B start -->
+          <path d="M 237.5 28 L 237.5 36 L 42 36 L 42 44" fill="none" stroke="#94A3B8" stroke-width="1.3" stroke-dasharray="3,2"/>
+
+          <!-- Row B -->
+          <rect x="0" y="44" width="84" height="28" rx="6" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+          <text x="42" y="62" text-anchor="middle" class="sans" font-size="11.2" font-weight="600" fill="#0F766E">字幕同步</text>
+
+          <line x1="84" y1="58" x2="96" y2="58" stroke="#0F766E" stroke-width="1.4" marker-end="url(#arrowTeal)"/>
+
+          <rect x="98" y="44" width="181" height="28" rx="6" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+          <text x="188.5" y="62" text-anchor="middle" class="sans" font-size="11.2" font-weight="600" fill="#0F766E">单句 / AB 复读 / 盲听</text>
+
+          <!-- Row C -->
+          <line x1="140" y1="72" x2="140" y2="80" stroke="#94A3B8" stroke-width="1.3" stroke-dasharray="3,2"/>
+          <rect x="0" y="80" width="136" height="26" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+          <text x="68" y="97" text-anchor="middle" class="sans" font-size="11" font-weight="600" fill="#334155">收藏与 v2 迁移</text>
+
+          <line x1="136" y1="93" x2="149" y2="93" stroke="#94A3B8" stroke-width="1.4" marker-end="url(#arrowSlate)"/>
+
+          <rect x="151" y="80" width="128" height="26" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+          <text x="215" y="97" text-anchor="middle" class="sans" font-size="11" font-weight="600" fill="#334155">图标与文档收尾</text>
+        </g>
+
+        <!-- Arrow 2 -> 3 -->
+        <line x1="686" y1="233" x2="711" y2="233" stroke="#172538" stroke-width="2" marker-end="url(#arrowNavy)"/>
+
+        <!-- CARD 3: Day 2 迭代（PR #1–#8） (x:714, w:311, y:140, h:186) -->
+        <g filter="url(#cardShadow)">
+          <rect x="714" y="140" width="311" height="186" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+          <path d="M 726 140 L 1013 140 Q 1025 140 1025 152 L 1025 145 L 714 145 L 714 152 Q 714 140 726 140 Z" fill="#0F766E"/>
+        </g>
+        <rect x="730" y="158" width="120" height="20" rx="10" fill="#F0FDFA" stroke="#99F6E4" stroke-width="0.8"/>
+        <text x="790" y="171.5" text-anchor="middle" class="pill-text" fill="#0F766E">STEP 3 · PR #1–#8</text>
+        <text x="730" y="200" class="card-title">Day 2 迭代</text>
+
+        <g transform="translate(730, 222)">
+          <rect x="0" y="-8" width="5" height="5" rx="1" fill="#172538"/>
+          <text x="12" y="-1" class="body-text">品牌更名</text>
+          <text x="64" y="-1" class="code-navy">HearTrace</text>
+          <text x="131" y="-1" class="body-text">· A1–C2 原创素材</text>
+
+          <rect x="0" y="16" width="5" height="5" rx="1" fill="#172538"/>
+          <text x="12" y="23" class="body-text">固定签名 · 新图标 · 应用内检查更新</text>
+
+          <rect x="0" y="40" width="5" height="5" rx="1" fill="#172538"/>
+          <text x="12" y="47" class="body-text">P0 / P1 / P2 共 10 项体验升级</text>
+
+          <!-- Highlight box for hotfixes -->
+          <rect x="0" y="59" width="279" height="32" rx="7" fill="#FFFBEB" stroke="#E89F3C" stroke-width="1.2"/>
+          <circle cx="14" cy="75" r="4" fill="#E89F3C"/>
+          <text x="26" y="79" class="sans" font-size="11.2" font-weight="700" fill="#92400E">PR #7 限流热修  ·  PR #8 API 33 热修</text>
+        </g>
+
+        <!-- Arrow 3 -> 4 -->
+        <line x1="1025" y1="233" x2="1050" y2="233" stroke="#172538" stroke-width="2" marker-end="url(#arrowNavy)"/>
+
+        <!-- CARD 4: 正式发布 (DARK HERO CARD) (x:1053, w:311, y:140, h:186) -->
+        <g filter="url(#heroShadow)">
+          <rect x="1053" y="140" width="311" height="186" rx="12" fill="url(#darkReleaseBg)" stroke="#172538" stroke-width="1.2"/>
+          <path d="M 1065 140 L 1352 140 Q 1364 140 1364 152 L 1364 145 L 1053 145 L 1053 152 Q 1053 140 1065 140 Z" fill="#E89F3C"/>
+        </g>
+        <rect x="1069" y="158" width="114" height="20" rx="10" fill="rgba(232,159,60,0.2)" stroke="#E89F3C" stroke-width="0.9"/>
+        <text x="1126" y="171.5" text-anchor="middle" class="pill-text" fill="#FCD34D">STEP 4 · RELEASE</text>
+        <text x="1069" y="200" class="sans" font-size="16" font-weight="700" fill="#FFFFFF">正式发布</text>
+
+        <!-- Version chain pills -->
+        <g transform="translate(1069, 214)">
+          <rect x="0" y="0" width="56" height="26" rx="6" fill="rgba(255,255,255,0.1)" stroke="rgba(255,255,255,0.2)"/>
+          <text x="28" y="17" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#E2E8F0">v1.0.0</text>
+          <text x="64" y="16" text-anchor="middle" class="sans" font-size="11" fill="#94A3B8">→</text>
+
+          <rect x="72" y="0" width="56" height="26" rx="6" fill="rgba(255,255,255,0.1)" stroke="rgba(255,255,255,0.2)"/>
+          <text x="100" y="17" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#E2E8F0">v1.0.1</text>
+          <text x="136" y="16" text-anchor="middle" class="sans" font-size="11" fill="#94A3B8">→</text>
+
+          <rect x="144" y="0" width="56" height="26" rx="6" fill="rgba(255,255,255,0.1)" stroke="rgba(255,255,255,0.2)"/>
+          <text x="172" y="17" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#E2E8F0">v1.0.2</text>
+          <text x="208" y="16" text-anchor="middle" class="sans" font-size="11" fill="#FCD34D">→</text>
+
+          <rect x="216" y="0" width="64" height="26" rx="6" fill="#0F766E" stroke="#2DD4BF" stroke-width="1"/>
+          <text x="248" y="17" text-anchor="middle" class="mono" font-size="10.2" font-weight="700" fill="#FFFFFF">v1.0.3+4</text>
+        </g>
+
+        <!-- Bottom metrics strip in dark card -->
+        <line x1="1069" y1="256" x2="1348" y2="256" stroke="rgba(255,255,255,0.14)" stroke-width="1"/>
+        <g transform="translate(1069, 270)">
+          <text x="0" y="14" class="mono" font-size="22" font-weight="800" fill="#2DD4BF">8,738</text>
+          <text x="0" y="34" class="sans" font-size="11" font-weight="500" fill="#CBD5E1">行业务代码</text>
+
+          <line x1="126" y1="-2" x2="126" y2="38" stroke="rgba(255,255,255,0.14)" stroke-width="1"/>
+
+          <text x="148" y="14" class="mono" font-size="22" font-weight="800" fill="#FCD34D">133</text>
+          <text x="148" y="34" class="sans" font-size="11" font-weight="500" fill="#CBD5E1">测试用例全绿</text>
+        </g>
+      </g>
+
+      <!-- ================= BRIDGE 1 -> 2 ================= -->
+      <g id="bridge1to2">
+        <path d="M 191 326 L 191 344 L 1208 344 L 1208 326" fill="none" stroke="#CBD5E1" stroke-width="1.4"/>
+        <line x1="530" y1="326" x2="530" y2="344" stroke="#CBD5E1" stroke-width="1.4"/>
+        <line x1="869" y1="326" x2="869" y2="344" stroke="#CBD5E1" stroke-width="1.4"/>
+        <line x1="700" y1="344" x2="700" y2="372" stroke="#94A3B8" stroke-width="1.6" marker-end="url(#arrowSlate)"/>
+        <rect x="615" y="335" width="170" height="19" rx="9.5" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="0.9"/>
+        <text x="700" y="348" text-anchor="middle" class="sans" font-size="10.5" font-weight="600" fill="#475569">沉淀为四大核心内部工具链</text>
+      </g>
+
+      <!-- ================= ROW 2: 四大核心技术栈分组 ================= -->
+      <g id="row2">
+        <!-- Section header -->
+        <rect x="36" y="366" width="26" height="20" rx="5" fill="#0F766E"/>
+        <text x="49" y="380" text-anchor="middle" class="mono" font-size="11" font-weight="700" fill="#FFFFFF">02</text>
+        <text x="72" y="381" class="section-label">四大核心技术栈分组（App 内部工具链）</text>
+        <text x="1364" y="381" text-anchor="end" class="mono" font-size="11" font-weight="600" fill="#64748B">Flutter · Local-First · 离线字幕精听</text>
+
+        <!-- Subtle enclosing tray background -->
+        <rect x="28" y="393" width="1344" height="240" rx="14" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1" opacity="0.65"/>
+
+        <!-- MODULE 1: UI 与状态/路由 (x:36, w:311, y:402, h:222) -->
+        <g filter="url(#cardShadow)">
+          <rect x="36" y="402" width="311" height="222" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+          <path d="M 48 402 L 335 402 Q 347 402 347 414 L 347 407 L 36 407 L 36 414 Q 36 402 48 402 Z" fill="#172538"/>
+        </g>
+        <text x="52" y="432" class="card-title">UI 与状态 / 路由</text>
+        <rect x="275" y="417" width="56" height="19" rx="9.5" fill="#F1F5F9"/>
+        <text x="303" y="430" text-anchor="middle" class="pill-text" fill="#172538">LAYER A</text>
+
+        <g transform="translate(52, 456)">
+          <!-- Row 1 -->
+          <rect x="0" y="-10" width="279" height="32" rx="7" fill="#F8FAFC" stroke="#E2E8F0"/>
+          <text x="12" y="10" class="code-navy">Flutter / Dart ^3.14.0</text>
+          <text x="267" y="10" text-anchor="end" class="sub-text">跨端框架</text>
+
+          <!-- Row 2 -->
+          <rect x="0" y="30" width="134" height="36" rx="7" fill="#F8FAFC" stroke="#E2E8F0"/>
+          <text x="12" y="47" class="code-inline">Riverpod</text>
+          <text x="12" y="60" class="sub-text">状态管理</text>
+
+          <rect x="145" y="30" width="134" height="36" rx="7" fill="#F8FAFC" stroke="#E2E8F0"/>
+          <text x="157" y="47" class="code-inline">GoRouter</text>
+          <text x="157" y="60" class="sub-text">路由导航</text>
+
+          <!-- Row 3: lib/features -->
+          <text x="0" y="88" class="code-navy">lib/features</text>
+          <text x="90" y="88" class="sub-text">按业务域拆分子模块：</text>
+
+          <!-- 4 feature pills -->
+          <rect x="0" y="99" width="65" height="26" rx="6" fill="#F0FDFA" stroke="#99F6E4"/>
+          <text x="32.5" y="116" text-anchor="middle" class="mono" font-size="10.2" font-weight="600" fill="#0F766E">library</text>
+
+          <rect x="71" y="99" width="62" height="26" rx="6" fill="#F0FDFA" stroke="#99F6E4"/>
+          <text x="102" y="116" text-anchor="middle" class="mono" font-size="10.2" font-weight="600" fill="#0F766E">player</text>
+
+          <rect x="139" y="99" width="72" height="26" rx="6" fill="#F0FDFA" stroke="#99F6E4"/>
+          <text x="175" y="116" text-anchor="middle" class="mono" font-size="10.2" font-weight="600" fill="#0F766E">favorites</text>
+
+          <rect x="217" y="99" width="62" height="26" rx="6" fill="#F0FDFA" stroke="#99F6E4"/>
+          <text x="248" y="116" text-anchor="middle" class="mono" font-size="10.2" font-weight="600" fill="#0F766E">settings</text>
+
+          <text x="0" y="148" class="sub-text">三标签外壳 · 精听播放页 · 独立设置页</text>
+        </g>
+
+        <!-- MODULE 2: 音频与内容 (x:375, w:311, y:402, h:222) -->
+        <g filter="url(#cardShadow)">
+          <rect x="375" y="402" width="311" height="222" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+          <path d="M 387 402 L 674 402 Q 686 402 686 414 L 686 407 L 375 407 L 375 414 Q 375 402 387 402 Z" fill="#0F766E"/>
+        </g>
+        <text x="391" y="432" class="card-title">音频与内容</text>
+        <rect x="614" y="417" width="56" height="19" rx="9.5" fill="#F0FDFA" stroke="#99F6E4" stroke-width="0.8"/>
+        <text x="642" y="430" text-anchor="middle" class="pill-text" fill="#0F766E">LAYER B</text>
+
+        <g transform="translate(391, 456)">
+          <rect x="0" y="-10" width="279" height="29" rx="6" fill="#F8FAFC" stroke="#E2E8F0"/>
+          <text x="10" y="8" class="code-inline">just_audio</text>
+          <text x="86" y="8" class="body-text">（播放 / 倍速 / AB 复读）</text>
+
+          <rect x="0" y="25" width="279" height="29" rx="6" fill="#F8FAFC" stroke="#E2E8F0"/>
+          <text x="10" y="43" class="code-inline">audio_service + audio_session</text>
+          <text x="270" y="43" text-anchor="end" class="sub-text">后台锁屏</text>
+
+          <rect x="0" y="60" width="279" height="29" rx="6" fill="#F8FAFC" stroke="#E2E8F0"/>
+          <text x="10" y="78" class="body-text">自研</text>
+          <text x="38" y="78" class="code-navy">SRT / VTT / LRC</text>
+          <text x="150" y="78" class="body-text">字幕解析器</text>
+
+          <rect x="0" y="95" width="279" height="27" rx="6" fill="#F0FDFA" stroke="#99F6E4"/>
+          <text x="10" y="112" class="sans" font-size="11.2" font-weight="600" fill="#0F766E">6 篇原创 A1–C2 MP3（1.58 MB）</text>
+
+          <!-- Amber caution box for ElevenLabs -->
+          <rect x="0" y="128" width="279" height="28" rx="6" fill="#FFFBEB" stroke="#E89F3C" stroke-width="1.2" stroke-dasharray="4,2"/>
+          <text x="10" y="146" class="sans" font-size="10.8" font-weight="700" fill="#92400E">⚠ ElevenLabs 临时示例音频（商用前需替换）</text>
+        </g>
+
+        <!-- MODULE 3: 本地数据与存储 (x:714, w:311, y:402, h:222) -->
+        <g filter="url(#cardShadow)">
+          <rect x="714" y="402" width="311" height="222" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+          <path d="M 726 402 L 1013 402 Q 1025 402 1025 414 L 1025 407 L 714 407 L 714 414 Q 714 402 726 402 Z" fill="#0F766E"/>
+        </g>
+        <text x="730" y="432" class="card-title">本地数据与存储</text>
+        <rect x="953" y="417" width="56" height="19" rx="9.5" fill="#F0FDFA" stroke="#99F6E4" stroke-width="0.8"/>
+        <text x="981" y="430" text-anchor="middle" class="pill-text" fill="#0F766E">LAYER C</text>
+
+        <g transform="translate(730, 456)">
+          <!-- Drift card -->
+          <rect x="0" y="-10" width="279" height="48" rx="7" fill="#F0FDFA" stroke="#99F6E4"/>
+          <text x="12" y="10" class="code-inline">Drift (SQLite)</text>
+          <rect x="172" y="-3" width="96" height="18" rx="9" fill="#0F766E"/>
+          <text x="220" y="9.5" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#FFFFFF">Local-First</text>
+          <text x="12" y="29" class="sub-text">音频 / 收藏 / 进度 ·</text>
+          <text x="120" y="29" class="mono" font-size="10.2" font-weight="700" fill="#172538">schemaVersion: 2</text>
+
+          <!-- file_picker + path_provider -->
+          <rect x="0" y="48" width="279" height="46" rx="7" fill="#F8FAFC" stroke="#E2E8F0"/>
+          <text x="12" y="68" class="code-navy">file_picker + path_provider</text>
+          <text x="12" y="85" class="sub-text">本地文件选择、沙盒复制与系统分享导入</text>
+
+          <!-- shared_preferences -->
+          <rect x="0" y="104" width="279" height="46" rx="7" fill="#F8FAFC" stroke="#E2E8F0"/>
+          <text x="12" y="124" class="code-navy">shared_preferences</text>
+          <text x="12" y="141" class="sub-text">轻量级用户偏好设置（倍速 / 播放模式等）</text>
+        </g>
+
+        <!-- MODULE 4: 更新与原生桥接 (x:1053, w:311, y:402, h:222) -->
+        <g filter="url(#cardShadow)">
+          <rect x="1053" y="402" width="311" height="222" rx="12" fill="#FFFFFF" stroke="#E89F3C" stroke-width="1.3"/>
+          <path d="M 1065 402 L 1352 402 Q 1364 402 1364 414 L 1364 407 L 1053 407 L 1053 414 Q 1053 402 1065 402 Z" fill="#E89F3C"/>
+        </g>
+        <text x="1069" y="432" class="card-title">更新与原生桥接</text>
+        <rect x="1290" y="417" width="58" height="19" rx="9.5" fill="#FFFBEB" stroke="#E89F3C" stroke-width="0.9"/>
+        <text x="1319" y="430" text-anchor="middle" class="pill-text" fill="#B45309">HOTFIX</text>
+
+        <g transform="translate(1069, 456)">
+          <!-- Update fallback flow box -->
+          <rect x="0" y="-10" width="279" height="74" rx="7" fill="#FFFBEB" stroke="#F59E0B" stroke-width="1"/>
+          <text x="12" y="10" class="code-navy">GitHub Releases API</text>
+          <text x="150" y="10" class="sub-text">（检查更新主路径）</text>
+          <!-- mini down arrow -->
+          <path d="M 22 18 L 22 33" fill="none" stroke="#D97706" stroke-width="1.5" marker-end="url(#arrowAmber)"/>
+          <text x="34" y="29" class="sans" font-size="10.5" font-weight="600" fill="#B45309">遇 403 / 429 限流时自动降级（PR #7）</text>
+          <rect x="10" y="36" width="259" height="22" rx="5" fill="#FFFFFF" stroke="#FCD34D"/>
+          <text x="139.5" y="51" text-anchor="middle" class="sans" font-size="10.8" font-weight="600" fill="#92400E">解析网页 Redirect Location 头获取版本号</text>
+
+          <!-- Android MainActivity.kt box -->
+          <rect x="0" y="76" width="279" height="74" rx="7" fill="#F8FAFC" stroke="#CBD5E1"/>
+          <text x="12" y="96" class="code-navy">Android MainActivity.kt</text>
+          <text x="12" y="114" class="body-text">接收外部 App 分享导入 <tspan class="mono" font-size="10.8" font-weight="600" fill="#0F766E">Intent</tspan></text>
+          <rect x="10" y="122" width="259" height="22" rx="5" fill="#FFFBEB" stroke="#E89F3C" stroke-dasharray="3,2"/>
+          <text x="139.5" y="137" text-anchor="middle" class="sans" font-size="10.6" font-weight="700" fill="#92400E">API 33 Parcelable 兼容热修（PR #8）</text>
+        </g>
+
+        <!-- Clean subtle inter-module arrows inside tray -->
+        <line x1="347" y1="513" x2="372" y2="513" stroke="#94A3B8" stroke-width="1.5" marker-end="url(#arrowSlate)"/>
+        <line x1="686" y1="513" x2="711" y2="513" stroke="#94A3B8" stroke-width="1.5" marker-end="url(#arrowSlate)"/>
+        <line x1="1025" y1="513" x2="1050" y2="513" stroke="#94A3B8" stroke-width="1.5" marker-end="url(#arrowSlate)"/>
+      </g>
+
+      <!-- ================= BRIDGE 2 -> 3 ================= -->
+      <g id="bridge2to3">
+        <path d="M 191 624 L 191 642 L 1208 642 L 1208 624" fill="none" stroke="#CBD5E1" stroke-width="1.3"/>
+        <line x1="530" y1="624" x2="530" y2="642" stroke="#CBD5E1" stroke-width="1.3"/>
+        <line x1="869" y1="624" x2="869" y2="642" stroke="#CBD5E1" stroke-width="1.3"/>
+        <line x1="422" y1="642" x2="422" y2="680" stroke="#172538" stroke-width="1.6" marker-end="url(#arrowNavy)"/>
+        <rect x="342" y="633" width="160" height="18" rx="9" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.9"/>
+        <text x="422" y="645.5" text-anchor="middle" class="sans" font-size="10.2" font-weight="600" fill="#334155">代码提交 / PR 触发 CI</text>
+      </g>
+
+      <!-- ================= ROW 3: 自动化 CI/CD、发布与下一步防线 ================= -->
+      <g id="row3">
+        <!-- Section header -->
+        <rect x="36" y="655" width="26" height="20" rx="5" fill="#E89F3C"/>
+        <text x="49" y="669" text-anchor="middle" class="mono" font-size="11" font-weight="700" fill="#172538">03</text>
+        <text x="72" y="670" class="section-label">自动化 CI/CD、发布与下一步防线</text>
+        <text x="1364" y="670" text-anchor="end" class="mono" font-size="11" font-weight="600" fill="#64748B">质量门禁 → 三级签名发布 → 复盘待补防线</text>
+
+        <!-- CARD 1: 质量门禁 (x:36, w:424, y:684, h:166) -->
+        <g filter="url(#cardShadow)">
+          <rect x="36" y="684" width="424" height="166" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+          <path d="M 48 684 L 448 684 Q 460 684 460 696 L 460 689 L 36 689 L 36 696 Q 36 684 48 684 Z" fill="#172538"/>
+        </g>
+        <text x="54" y="714" class="card-title">质量门禁</text>
+        <rect x="316" y="699" width="126" height="20" rx="10" fill="#F1F5F9"/>
+        <text x="379" y="712.5" text-anchor="middle" class="pill-text" fill="#172538">GitHub Actions CI</text>
+
+        <g transform="translate(54, 738)">
+          <!-- Check 1 -->
+          <circle cx="8" cy="0" r="8" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.2"/>
+          <path d="M 4.5 0 L 7 2.5 L 11.5 -2.5" fill="none" stroke="#0F766E" stroke-width="1.6" stroke-linecap="round"/>
+          <text x="24" y="4" class="code-navy">flutter analyze</text>
+          <text x="148" y="4" class="body-text">静态代码检查（零错误）</text>
+
+          <!-- Check 2 -->
+          <circle cx="8" cy="30" r="8" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.2"/>
+          <path d="M 4.5 30 L 7 32.5 L 11.5 27.5" fill="none" stroke="#0F766E" stroke-width="1.6" stroke-linecap="round"/>
+          <text x="24" y="34" class="code-navy">flutter test</text>
+          <text x="128" y="34" class="body-text">27 个测试文件 / 133 个用例全绿</text>
+
+          <!-- Missing Gate (amber dashed) -->
+          <rect x="0" y="50" width="388" height="44" rx="8" fill="#FFFBEB" stroke="#E89F3C" stroke-width="1.2" stroke-dasharray="4,3"/>
+          <text x="12" y="68" class="sans" font-size="11" font-weight="700" fill="#B45309">待补门禁</text>
+          <text x="12" y="85" class="code-navy">dart format</text>
+          <text x="98" y="85" class="body-text">+</text>
+          <text x="114" y="85" class="code-navy">compileDebugKotlin</text>
+          <text x="248" y="85" class="sub-text">（拦截原生编译错误）</text>
+        </g>
+
+        <!-- Arrow 1 -> 2 -->
+        <line x1="460" y1="767" x2="485" y2="767" stroke="#0F766E" stroke-width="2" marker-end="url(#arrowTeal)"/>
+
+        <!-- CARD 2: 签名与分发 (x:488, w:424, y:684, h:166) -->
+        <g filter="url(#cardShadow)">
+          <rect x="488" y="684" width="424" height="166" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+          <path d="M 500 684 L 900 684 Q 912 684 912 696 L 912 689 L 488 689 L 488 696 Q 488 684 500 684 Z" fill="#0F766E"/>
+        </g>
+        <text x="506" y="714" class="card-title">签名与分发</text>
+        <rect x="752" y="699" width="142" height="20" rx="10" fill="#F0FDFA" stroke="#99F6E4" stroke-width="0.8"/>
+        <text x="823" y="712.5" text-anchor="middle" class="pill-text" fill="#0F766E">android-release.yml</text>
+
+        <g transform="translate(506, 738)">
+          <text x="0" y="-4" class="sub-text" font-weight="600">三级签名读取优先级：</text>
+
+          <!-- 3-step horizontal signing cascade -->
+          <rect x="0" y="6" width="122" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1"/>
+          <text x="61" y="25" text-anchor="middle" class="mono" font-size="10.2" font-weight="600" fill="#172538">1. key.properties</text>
+          <text x="128" y="25" text-anchor="middle" class="sans" font-size="11" fill="#64748B">→</text>
+
+          <rect x="135" y="6" width="106" height="30" rx="6" fill="#F8FAFC" stroke="#CBD5E1"/>
+          <text x="188" y="25" text-anchor="middle" class="sans" font-size="11" font-weight="600" fill="#172538">2. 环境变量</text>
+          <text x="248" y="25" text-anchor="middle" class="sans" font-size="11" fill="#64748B">→</text>
+
+          <rect x="255" y="6" width="133" height="30" rx="6" fill="#F0FDFA" stroke="#99F6E4"/>
+          <text x="321.5" y="25" text-anchor="middle" class="mono" font-size="10" font-weight="700" fill="#0F766E">3. GitHub Secrets</text>
+
+          <!-- Fail-fast safeguard + release output -->
+          <rect x="0" y="47" width="194" height="44" rx="7" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1"/>
+          <text x="12" y="65" class="sans" font-size="11" font-weight="700" fill="#B91C1C">安全硬门禁（Fail-Fast）</text>
+          <text x="12" y="82" class="sans" font-size="10.8" fill="#7F1D1D">缺 Secret 直接中止发布构建</text>
+
+          <line x1="194" y1="69" x2="213" y2="69" stroke="#0F766E" stroke-width="1.6" marker-end="url(#arrowTeal)"/>
+
+          <rect x="215" y="47" width="173" height="44" rx="7" fill="#172538"/>
+          <text x="301.5" y="65" text-anchor="middle" class="mono" font-size="10.8" font-weight="700" fill="#FFFFFF">GitHub Releases</text>
+          <text x="301.5" y="82" text-anchor="middle" class="sans" font-size="10.8" font-weight="500" fill="#2DD4BF">直链分发签名 APK</text>
+        </g>
+
+        <!-- Dashed Amber Arrow 2 -> 3 -->
+        <line x1="912" y1="767" x2="937" y2="767" stroke="#D97706" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#arrowAmber)"/>
+
+        <!-- CARD 3: 对标 Pulse Log 待补项（虚线琥珀色卡片） (x:940, w:424, y:684, h:166) -->
+        <g filter="url(#cardShadow)">
+          <rect x="940" y="684" width="424" height="166" rx="12" fill="#FFFBEB" stroke="#E89F3C" stroke-width="2" stroke-dasharray="7,4"/>
+        </g>
+        <text x="958" y="714" class="sans" font-size="16" font-weight="700" fill="#92400E">对标 Pulse Log 待补项</text>
+        <rect x="1256" y="699" width="90" height="20" rx="10" fill="#FEF3C7" stroke="#E89F3C" stroke-width="0.8"/>
+        <text x="1301" y="712.5" text-anchor="middle" class="pill-text" fill="#B45309">NEXT STEPS</text>
+
+        <g transform="translate(958, 738)">
+          <!-- Left column items -->
+          <rect x="0" y="-8" width="14" height="14" rx="3" fill="#FFFFFF" stroke="#D97706" stroke-width="1.3"/>
+          <text x="22" y="3" class="body-text" fill="#78350F">补齐 <tspan class="mono" font-size="10.8" font-weight="700" fill="#92400E">AGENTS.md</tspan></text>
+
+          <rect x="0" y="24" width="14" height="14" rx="3" fill="#FFFFFF" stroke="#D97706" stroke-width="1.3"/>
+          <text x="22" y="35" class="body-text" fill="#78350F">控制小 PR 粒度</text>
+
+          <rect x="0" y="56" width="14" height="14" rx="3" fill="#FFFFFF" stroke="#D97706" stroke-width="1.3"/>
+          <text x="22" y="67" class="body-text" fill="#78350F">替换商用示例音频</text>
+
+          <!-- Divider -->
+          <line x1="184" y1="-10" x2="184" y2="76" stroke="#FCD34D" stroke-width="1" stroke-dasharray="3,2"/>
+
+          <!-- Right column items -->
+          <rect x="200" y="-8" width="14" height="14" rx="3" fill="#FFFFFF" stroke="#D97706" stroke-width="1.3"/>
+          <text x="222" y="3" class="body-text" fill="#78350F"><tspan class="mono" font-size="10.5" font-weight="700" fill="#92400E">Drift v1→v2</tspan> 迁移测试</text>
+
+          <rect x="200" y="24" width="14" height="14" rx="3" fill="#FFFFFF" stroke="#D97706" stroke-width="1.3"/>
+          <text x="222" y="35" class="body-text" fill="#78350F"><tspan class="mono" font-size="10.5" font-weight="700" fill="#92400E">JSON</tspan> 备份与恢复</text>
+
+          <rect x="200" y="56" width="188" height="22" rx="5" fill="#FEF3C7" stroke="#F59E0B" stroke-width="0.8"/>
+          <text x="294" y="71" text-anchor="middle" class="sans" font-size="10.2" font-weight="700" fill="#B45309">持续向生产级工程防线演进</text>
+        </g>
+      </g>
+
+      <!-- ================= FOOTER ================= -->
+      <g id="footer">
+        <line x1="36" y1="864" x2="1364" y2="864" stroke="#E2E8F0" stroke-width="1"/>
+        <text x="36" y="883" class="sans" font-size="11" font-weight="500" fill="#64748B">听迹 · HearTrace 开源复盘配图（基于实际提交记录与 PR #1–#8 整理）</text>
+        <text x="1364" y="883" text-anchor="end" class="mono" font-size="11" font-weight="600" fill="#64748B">johnbuilds.xyz  ·  v1.0.3+4  ·  2026-12-29</text>
+      </g>
+    </svg>

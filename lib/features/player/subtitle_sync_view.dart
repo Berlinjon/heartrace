@@ -30,6 +30,7 @@ class SubtitleSyncView extends ConsumerStatefulWidget {
     this.onCollectWord,
     this.onWordTap,
     this.onOpenDictation,
+    this.onOpenShadowing,
   });
 
   final List<TimedSubtitle> cues;
@@ -43,6 +44,7 @@ class SubtitleSyncView extends ConsumerStatefulWidget {
   final ValueChanged<TimedSubtitle>? onCollectWord;
   final void Function(TimedSubtitle cue, String word)? onWordTap;
   final ValueChanged<TimedSubtitle>? onOpenDictation;
+  final ValueChanged<TimedSubtitle>? onOpenShadowing;
 
   @override
   ConsumerState<SubtitleSyncView> createState() => _SubtitleSyncViewState();
@@ -272,6 +274,12 @@ class _SubtitleSyncViewState extends ConsumerState<SubtitleSyncView> {
                               .isNotEmpty
                       ? () => widget.onOpenDictation!(cue)
                       : null,
+                  onOpenShadowing:
+                      isActive &&
+                          widget.onOpenShadowing != null &&
+                          hasEnglishWords
+                      ? () => widget.onOpenShadowing!(cue)
+                      : null,
                 ),
               );
             },
@@ -313,6 +321,7 @@ class _SubtitleCueTile extends StatelessWidget {
     this.onCollectWord,
     this.onWordTap,
     this.onOpenDictation,
+    this.onOpenShadowing,
   });
 
   final TimedSubtitle cue;
@@ -331,6 +340,7 @@ class _SubtitleCueTile extends StatelessWidget {
   final VoidCallback? onCollectWord;
   final ValueChanged<String>? onWordTap;
   final VoidCallback? onOpenDictation;
+  final VoidCallback? onOpenShadowing;
 
   Widget _buildEnglishText({
     required String enText,
@@ -506,12 +516,30 @@ class _SubtitleCueTile extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (onOpenDictation != null ||
+                  if (onOpenShadowing != null ||
+                      onOpenDictation != null ||
                       onToggleFavorite != null ||
                       onCollectWord != null)
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        if (onOpenShadowing != null)
+                          IconButton(
+                            key: ValueKey('shadowing_btn_${cue.idx}'),
+                            icon: Icon(
+                              Icons.mic_none,
+                              size: 20,
+                              color: colors.primary,
+                            ),
+                            tooltip: '单句跟读与评分',
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 32,
+                              height: 32,
+                            ),
+                            padding: EdgeInsets.zero,
+                            onPressed: onOpenShadowing,
+                          ),
                         if (onOpenDictation != null)
                           IconButton(
                             key: ValueKey('dictation_check_${cue.idx}'),

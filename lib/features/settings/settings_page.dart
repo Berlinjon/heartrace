@@ -10,6 +10,8 @@ import '../../core/subtitle/subtitle_sync.dart';
 import '../../core/update/app_update_service.dart';
 import 'licenses_page.dart';
 import 'privacy_policy_page.dart';
+import 'pronunciation_providers.dart';
+import 'pronunciation_settings_page.dart';
 import 'settings_providers.dart';
 
 /// 设置页面：偏好设置（默认倍速、默认字幕模式、字幕字号、主题模式）、存储管理与关于合规。
@@ -21,6 +23,7 @@ class SettingsPage extends ConsumerWidget {
     final settings = ref.watch(appSettingsProvider);
     final ctl = ref.read(appSettingsProvider.notifier);
     final storageAsync = ref.watch(mediaStorageUsageProvider);
+    final pronConfig = ref.watch(pronunciationConfigProvider).asData?.value;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
@@ -121,6 +124,24 @@ class SettingsPage extends ConsumerWidget {
             ),
           ),
           const Divider(height: 1),
+          const _SectionHeader(title: '跟读与评分'),
+          ListTile(
+            key: const ValueKey('settings_pronunciation_entry'),
+            leading: const Icon(Icons.record_voice_over_outlined),
+            title: const Text('AI 发音评估（可选 · BYOK）'),
+            subtitle: Text(
+              pronConfig != null && pronConfig.isReady
+                  ? '已开启 · Azure Speech (${pronConfig.normalizedRegion})'
+                  : '未开启（默认纯离线，可随时自带 Key 开启）',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const PronunciationSettingsPage(),
+              ),
+            ),
+          ),
+          const Divider(height: 1),
           const _SectionHeader(title: '存储管理'),
           ListTile(
             leading: const Icon(Icons.storage_outlined),
@@ -152,7 +173,7 @@ class SettingsPage extends ConsumerWidget {
           ListTile(
             leading: const Icon(Icons.privacy_tip_outlined),
             title: const Text('隐私政策'),
-            subtitle: const Text('纯本地离线运行，不上传任何音频与个人数据'),
+            subtitle: const Text('默认纯本地离线；可选 BYOK 发音评估直连说明'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
