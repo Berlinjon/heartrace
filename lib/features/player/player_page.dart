@@ -4,9 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/audio/audio_models.dart';
+import '../../core/dictionary/word_dictionary_service.dart';
 import '../../core/subtitle/subtitle_sync.dart';
 import '../favorites/favorite_utils.dart';
 import '../favorites/favorites_providers.dart';
+import '../review/review_providers.dart';
+import '../settings/settings_providers.dart';
 import 'player_providers.dart';
 import 'player_state.dart';
 import 'shadowing_practice_sheet.dart';
@@ -195,6 +198,23 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     final ctl = ref.read(playerControllerProvider.notifier);
     final track = state.currentTrack ?? widget.initialTrack;
 
+    ref.listen<PlaybackStatus>(
+      playerControllerProvider.select((s) => s.status),
+      (prev, next) {
+        if (next == PlaybackStatus.completed &&
+            prev != PlaybackStatus.completed) {
+          final currentTrack = ref.read(playerControllerProvider).currentTrack;
+          if (currentTrack != null) {
+            unawaited(
+              ref
+                  .read(reviewScheduleServiceProvider)
+                  .scheduleInitialIfAbsent(mediaId: currentTrack.mediaId),
+            );
+          }
+        }
+      },
+    );
+
     final maxMs = state.duration.inMilliseconds.toDouble();
     final effectiveMs =
         (_draggingMs ?? state.position.inMilliseconds.toDouble()).clamp(
@@ -216,6 +236,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                   .asData
                   ?.value ??
               const <int>{});
+    ctl.setFavoritedStartMs(favoritedStartMs);
     final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
@@ -426,13 +447,18 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                         ),
                       ),
                     ),
-                  if (state.loopRange != null || state.hasAbPendingA)
+                  if (state.loopRange != null ||
+                      state.hasAbPendingA ||
+                      state.favoritesOnlyMode)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: _LoopStatusBanner(
                         state: state,
+                        favoritedCount: favoritedStartMs.length,
                         onSelectRepeats: ctl.setSingleCueMaxRepeats,
-                        onClear: ctl.clearLoopRange,
+                        onClear: state.favoritesOnlyMode
+                            ? () => unawaited(ctl.toggleFavoritesOnlyMode(cues))
+                            : ctl.clearLoopRange,
                       ),
                     ),
                   _ProgressSection(
@@ -468,9 +494,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                   _IntensiveControlBar(
                     state: state,
                     hasSubtitles: hasSubtitles,
+                    favoritedCount: favoritedStartMs.length,
                     onToggleSingleCueLoop: () =>
                         unawaited(ctl.toggleSingleCueLoop(cues)),
                     onAbRepeatTap: () => unawaited(ctl.handleAbRepeatTap()),
+                    onToggleFavoritesOnly: () =>
+                        unawaited(ctl.toggleFavoritesOnlyMode(cues)),
                     onToggleBlindListening: () =>
                         unawaited(ctl.toggleBlindListening()),
                   ),
@@ -519,11 +548,13 @@ class _SubtitleModeBar extends StatelessWidget {
 class _LoopStatusBanner extends StatelessWidget {
   const _LoopStatusBanner({
     required this.state,
+    required this.favoritedCount,
     required this.onSelectRepeats,
     required this.onClear,
   });
 
   final PlayerState state;
+  final int favoritedCount;
   final ValueChanged<int?> onSelectRepeats;
   final VoidCallback onClear;
 
@@ -536,7 +567,9 @@ class _LoopStatusBanner extends StatelessWidget {
     final loop = state.loopRange;
 
     final String label;
-    if (state.isSingleCueLooping && loop != null) {
+    if (state.favoritesOnlyMode) {
+      label = '仅播难句模式 · 循环 $favoritedCount 条收藏难句';
+    } else if (state.isSingleCueLooping && loop != null) {
       label = '单句循环 ${formatDuration(loop.start)}–${formatDuration(loop.end)}';
     } else if (state.isAbRepeating && loop != null) {
       label =
@@ -556,7 +589,9 @@ class _LoopStatusBanner extends StatelessWidget {
       child: Row(
         children: [
           Icon(
-            state.isSingleCueLooping ? Icons.repeat_one : Icons.repeat,
+            state.favoritesOnlyMode
+                ? Icons.star
+                : (state.isSingleCueLooping ? Icons.repeat_one : Icons.repeat),
             size: 16,
             color: colors.onSecondaryContainer,
           ),
@@ -609,15 +644,19 @@ class _IntensiveControlBar extends StatelessWidget {
   const _IntensiveControlBar({
     required this.state,
     required this.hasSubtitles,
+    required this.favoritedCount,
     required this.onToggleSingleCueLoop,
     required this.onAbRepeatTap,
+    required this.onToggleFavoritesOnly,
     required this.onToggleBlindListening,
   });
 
   final PlayerState state;
   final bool hasSubtitles;
+  final int favoritedCount;
   final VoidCallback onToggleSingleCueLoop;
   final VoidCallback onAbRepeatTap;
+  final VoidCallback onToggleFavoritesOnly;
   final VoidCallback onToggleBlindListening;
 
   String _singleCueLabel() {
@@ -654,6 +693,16 @@ class _IntensiveControlBar extends StatelessWidget {
           selected: state.isAbRepeating || state.hasAbPendingA,
           onPressed: enabled ? onAbRepeatTap : null,
         ),
+        if (hasSubtitles && favoritedCount > 0)
+          _IntensiveToggleButton(
+            key: const ValueKey('toggle_favorites_only_btn'),
+            icon: state.favoritesOnlyMode ? Icons.star : Icons.star_outline,
+            label: state.favoritesOnlyMode
+                ? '仅播难句($favoritedCount)'
+                : '仅播难句',
+            selected: state.favoritesOnlyMode,
+            onPressed: enabled ? onToggleFavoritesOnly : null,
+          ),
         if (hasSubtitles)
           _IntensiveToggleButton(
             icon: isBlind
@@ -670,6 +719,7 @@ class _IntensiveControlBar extends StatelessWidget {
 
 class _IntensiveToggleButton extends StatelessWidget {
   const _IntensiveToggleButton({
+    super.key,
     required this.icon,
     required this.label,
     required this.selected,
@@ -1309,6 +1359,9 @@ class _WordCollectSheetState extends ConsumerState<_WordCollectSheet> {
   late final List<String> _words;
   String? _selectedWord;
   bool _saving = false;
+  bool _lookingUp = false;
+  WordLookupEntry? _lookupEntry;
+  int _lookupSeq = 0;
 
   @override
   void initState() {
@@ -1325,12 +1378,71 @@ class _WordCollectSheetState extends ConsumerState<_WordCollectSheet> {
       }
       _selectedWord ??= initial;
     }
+    if (_selectedWord != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _selectedWord != null) {
+          unawaited(_lookupWord(_selectedWord!));
+        }
+      });
+    }
   }
 
   @override
   void dispose() {
     _noteCtl.dispose();
     super.dispose();
+  }
+
+  Future<void> _lookupWord(String word, {bool? forceOnline}) async {
+    final seq = ++_lookupSeq;
+    final dict = ref.read(wordDictionaryServiceProvider);
+    final allowOnline =
+        forceOnline ?? ref.read(appSettingsProvider).onlineDictionaryEnabled;
+
+    // 先同步检查离线词库，避免不必要闪烁。
+    final offline = dict.lookupOffline(word);
+    if (offline != null) {
+      if (!mounted || seq != _lookupSeq) return;
+      setState(() {
+        _lookingUp = false;
+        _lookupEntry = offline;
+      });
+      return;
+    }
+
+    if (!allowOnline) {
+      if (!mounted || seq != _lookupSeq) return;
+      setState(() {
+        _lookingUp = false;
+        _lookupEntry = null;
+      });
+      return;
+    }
+
+    setState(() {
+      _lookingUp = true;
+      _lookupEntry = null;
+    });
+    final entry = await dict.lookup(word, allowOnline: true);
+    if (!mounted || seq != _lookupSeq) return;
+    setState(() {
+      _lookingUp = false;
+      _lookupEntry = entry;
+    });
+  }
+
+  Future<void> _enableOnlineAndLookup(String word) async {
+    await ref
+        .read(appSettingsProvider.notifier)
+        .setOnlineDictionaryEnabled(true);
+    if (!mounted) return;
+    await _lookupWord(word, forceOnline: true);
+  }
+
+  Future<void> _openExternalDict(Uri url) async {
+    try {
+      await ref.read(externalUrlLauncherProvider)(url);
+    } catch (_) {}
   }
 
   Future<void> _save() async {
@@ -1361,6 +1473,10 @@ class _WordCollectSheetState extends ConsumerState<_WordCollectSheet> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final onlineEnabled = ref.watch(
+      appSettingsProvider.select((s) => s.onlineDictionaryEnabled),
+    );
+    final selectedWord = _selectedWord;
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -1402,10 +1518,39 @@ class _WordCollectSheetState extends ConsumerState<_WordCollectSheet> {
                   ChoiceChip(
                     label: Text(word),
                     selected: _selectedWord == word,
-                    onSelected: (_) => setState(() => _selectedWord = word),
+                    onSelected: (_) {
+                      setState(() => _selectedWord = word);
+                      unawaited(_lookupWord(word));
+                    },
                   ),
               ],
             ),
+            if (selectedWord != null) ...[
+              const SizedBox(height: 12),
+              _WordLookupCard(
+                word: selectedWord,
+                loading: _lookingUp,
+                entry: _lookupEntry,
+                onlineEnabled: onlineEnabled,
+                onFillNote: _lookupEntry == null
+                    ? null
+                    : () => setState(() {
+                        _noteCtl.text = _lookupEntry!.conciseNote;
+                      }),
+                onEnableOnline: () =>
+                    unawaited(_enableOnlineAndLookup(selectedWord)),
+                onOpenEudic: () => unawaited(
+                  _openExternalDict(
+                    WordDictionaryService.buildEudicWebUrl(selectedWord),
+                  ),
+                ),
+                onOpenCambridge: () => unawaited(
+                  _openExternalDict(
+                    WordDictionaryService.buildCambridgeWebUrl(selectedWord),
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 14),
             TextField(
               controller: _noteCtl,
@@ -1424,6 +1569,165 @@ class _WordCollectSheetState extends ConsumerState<_WordCollectSheet> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _WordLookupCard extends StatelessWidget {
+  const _WordLookupCard({
+    required this.word,
+    required this.loading,
+    required this.entry,
+    required this.onlineEnabled,
+    required this.onEnableOnline,
+    required this.onOpenEudic,
+    required this.onOpenCambridge,
+    this.onFillNote,
+  });
+
+  final String word;
+  final bool loading;
+  final WordLookupEntry? entry;
+  final bool onlineEnabled;
+  final VoidCallback? onFillNote;
+  final VoidCallback onEnableOnline;
+  final VoidCallback onOpenEudic;
+  final VoidCallback onOpenCambridge;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return Container(
+      key: const ValueKey('word_lookup_card'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colors.secondaryContainer.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                entry?.word ?? word,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: colors.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              if (entry != null && entry!.phonetic.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Text(
+                  entry!.phonetic,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              const Spacer(),
+              if (entry != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.surface.withValues(alpha: 0.8),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    entry!.source.label,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          if (loading)
+            Row(
+              children: [
+                const SizedBox.square(
+                  dimension: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '正在查询在线词典...',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            )
+          else if (entry != null) ...[
+            Text(
+              entry!.conciseNote,
+              style: theme.textTheme.bodyMedium?.copyWith(height: 1.35),
+            ),
+            if (entry!.example != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                '例句：${entry!.example}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                  fontStyle: FontStyle.italic,
+                ),
+              ),
+            ],
+          ] else
+            Text(
+              onlineEnabled
+                  ? '离线与在线词典暂未收录该词，可使用外部词典查询'
+                  : '离线核心词库未收录该词，可开启在线词典或使用外部词典查询',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              if (onFillNote != null)
+                ActionChip(
+                  key: const ValueKey('word_lookup_fill_note_btn'),
+                  avatar: const Icon(Icons.edit_outlined, size: 15),
+                  label: const Text('填入备注'),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onFillNote,
+                ),
+              if (!onlineEnabled && entry == null && !loading)
+                ActionChip(
+                  key: const ValueKey('word_lookup_enable_online_btn'),
+                  avatar: const Icon(Icons.cloud_outlined, size: 15),
+                  label: const Text('开启在线查词'),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onEnableOnline,
+                ),
+              ActionChip(
+                key: const ValueKey('word_lookup_eudic_btn'),
+                avatar: const Icon(Icons.open_in_new, size: 14),
+                label: const Text('欧路词典'),
+                visualDensity: VisualDensity.compact,
+                onPressed: onOpenEudic,
+              ),
+              ActionChip(
+                key: const ValueKey('word_lookup_cambridge_btn'),
+                avatar: const Icon(Icons.open_in_new, size: 14),
+                label: const Text('剑桥词典'),
+                visualDensity: VisualDensity.compact,
+                onPressed: onOpenCambridge,
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

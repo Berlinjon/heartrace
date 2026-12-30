@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/audio/audio_models.dart';
+import '../../core/dictionary/word_dictionary_service.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/settings/storage_usage.dart';
 import '../../core/subtitle/subtitle_sync.dart';
@@ -48,6 +49,11 @@ class AppSettingsController extends Notifier<AppSettings> {
     state = state.copyWith(themeMode: mode);
     await _storage.saveThemeMode(mode);
   }
+
+  Future<void> setOnlineDictionaryEnabled(bool enabled) async {
+    state = state.copyWith(onlineDictionaryEnabled: enabled);
+    await _storage.saveOnlineDictionaryEnabled(enabled);
+  }
 }
 
 final appSettingsProvider =
@@ -67,6 +73,11 @@ final mediaStorageUsageProvider = FutureProvider<StorageUsageSummary>((
 /// 应用内更新检测服务。
 final appUpdateServiceProvider = Provider<AppUpdateService>(
   (ref) => AppUpdateService(),
+);
+
+/// 点词查词服务（离线高频词库 + 可选免费在线词典）。
+final wordDictionaryServiceProvider = Provider<WordDictionaryService>(
+  (ref) => WordDictionaryService(),
 );
 
 /// 使用系统外部浏览器打开链接。

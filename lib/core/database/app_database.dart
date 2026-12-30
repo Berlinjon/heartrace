@@ -308,6 +308,10 @@ class AppDatabase extends _$AppDatabase {
     ),
   );
 
+  Future<ReviewSchedule?> findReviewSchedule(int mediaId) =>
+      (select(reviewSchedules)..where((t) => t.mediaId.equals(mediaId)))
+          .getSingleOrNull();
+
   Stream<List<ReviewSchedule>> watchDueReviewSchedules(DateTime now) =>
       (select(reviewSchedules)
             ..where((t) => t.nextReviewAt.isSmallerOrEqualValue(now))

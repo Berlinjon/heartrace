@@ -7,10 +7,12 @@ import 'package:path/path.dart' as p;
 
 import '../../core/audio/audio_models.dart';
 import '../../core/database/app_database.dart';
+import '../../core/review/review_schedule_service.dart';
 import '../../core/stats/study_stats.dart';
 import '../favorites/favorites_providers.dart';
 import '../player/player_page.dart';
 import '../player/player_providers.dart';
+import '../review/review_providers.dart';
 import '../stats/study_stats_providers.dart';
 import 'builtin_materials_page.dart';
 import 'import_page.dart';
@@ -33,13 +35,14 @@ bool isBuiltinLibraryItem(MediaItem item) =>
     item.audioRelPath.contains('builtin_') ||
     item.audioRelPath.contains('sample_');
 
-/// 按筛选标签过滤资料列表；「最近播放」按最近播放时间倒序排列。
+/// 按筛选标签与搜索关键词过滤资料列表；「最近播放」按最近播放时间倒序排列。
 List<MediaItem> filterLibraryItems(
   List<MediaItem> items,
   LibraryFilter filter,
-  Map<int, int> lastPlayedMs,
-) {
-  return switch (filter) {
+  Map<int, int> lastPlayedMs, {
+  String query = '',
+}) {
+  final byFilter = switch (filter) {
     LibraryFilter.all => items,
     LibraryFilter.builtin => items.where(isBuiltinLibraryItem).toList(),
     LibraryFilter.imported =>
@@ -49,6 +52,11 @@ List<MediaItem> filterLibraryItems(
         (a, b) => (lastPlayedMs[b.id] ?? 0).compareTo(lastPlayedMs[a.id] ?? 0),
       ),
   };
+  final needle = query.trim().toLowerCase();
+  if (needle.isEmpty) return byFilter;
+  return byFilter
+      .where((m) => m.title.toLowerCase().contains(needle))
+      .toList();
 }
 
 class LibraryPage extends ConsumerStatefulWidget {
@@ -59,13 +67,62 @@ class LibraryPage extends ConsumerStatefulWidget {
 }
 
 class _LibraryPageState extends ConsumerState<LibraryPage> {
+  final TextEditingController _searchCtl = TextEditingController();
   bool _loadingSample = false;
   LibraryFilter _filter = LibraryFilter.all;
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchCtl.dispose();
+    super.dispose();
+  }
 
   void _showToast(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _openMediaItem(MediaItem m) async {
+    try {
+      final docsDir = await ref.read(docsDirProvider.future);
+      if (!mounted) return;
+      final fullPath = p.join(docsDir.path, m.audioRelPath);
+      if (!File(fullPath).existsSync()) {
+        _showToast('音频文件已丢失，可左滑删除后重新导入');
+        return;
+      }
+      final track = PlaybackTrack(
+        mediaId: m.id,
+        title: m.title,
+        filePath: fullPath,
+        cueCount: m.cueCount,
+      );
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => PlayerPage(initialTrack: track)),
+      );
+    } catch (_) {
+      if (mounted) {
+        _showToast('无法打开该音频，请稍后重试');
+      }
+    }
+  }
+
+  Future<void> _markReviewed(DueReviewItem item) async {
+    try {
+      final nextDays = await ref
+          .read(reviewScheduleServiceProvider)
+          .markReviewed(
+            mediaId: item.media.id,
+            currentStage: item.schedule.stage,
+          );
+      if (!mounted) return;
+      _showToast('已完成本轮复习，下次提醒在 $nextDays 天后');
+    } catch (_) {
+      if (!mounted) return;
+      _showToast('更新复习进度失败，请稍后重试');
+    }
   }
 
   Future<void> _loadSampleMaterial() async {
@@ -101,6 +158,10 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     final lastPlayedMs =
         ref.watch(recentPlayedTimestampsProvider).asData?.value ??
         const <int, int>{};
+    final progressByMedia =
+        ref.watch(mediaPlaybackProgressProvider).asData?.value ??
+        const <int, MediaPlaybackProgress>{};
+    final dueReviews = ref.watch(dueReviewItemsProvider);
     final activeMediaId = ref.watch(
       playerControllerProvider.select((s) => s.currentTrack?.mediaId),
     );
@@ -144,7 +205,12 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
               onBrowseBuiltin: _openBuiltinMaterials,
             );
           }
-          final filtered = filterLibraryItems(items, _filter, lastPlayedMs);
+          final filtered = filterLibraryItems(
+            items,
+            _filter,
+            lastPlayedMs,
+            query: _query,
+          );
           return Column(
             children: [
               Padding(
@@ -152,6 +218,43 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                 child: _StudyStatsCard(
                   stats: stats,
                   favoritesCount: favoritesCount,
+                ),
+              ),
+              if (dueReviews.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                  child: _DueReviewCard(
+                    items: dueReviews,
+                    onOpen: (item) => unawaited(_openMediaItem(item.media)),
+                    onMarkReviewed: (item) => unawaited(_markReviewed(item)),
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+                child: TextField(
+                  key: const ValueKey('library_search_field'),
+                  controller: _searchCtl,
+                  decoration: InputDecoration(
+                    hintText: '搜索资料标题',
+                    prefixIcon: const Icon(Icons.search, size: 20),
+                    suffixIcon: _query.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: '清空搜索',
+                            icon: const Icon(Icons.clear, size: 18),
+                            onPressed: () {
+                              _searchCtl.clear();
+                              setState(() => _query = '');
+                            },
+                          ),
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                  ),
+                  onChanged: (v) => setState(() => _query = v),
                 ),
               ),
               SizedBox(
@@ -179,9 +282,11 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                 child: filtered.isEmpty
                     ? Center(
                         child: Text(
-                          _filter == LibraryFilter.recent
-                              ? '还没有最近播放记录'
-                              : '当前分类下暂无音频',
+                          _query.trim().isNotEmpty
+                              ? '没有找到匹配的资料'
+                              : (_filter == LibraryFilter.recent
+                                    ? '还没有最近播放记录'
+                                    : '当前分类下暂无音频'),
                           style: Theme.of(context).textTheme.bodyMedium
                               ?.copyWith(color: colors.onSurfaceVariant),
                         ),
@@ -192,6 +297,14 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                         itemBuilder: (context, i) {
                           final m = filtered[i];
                           final isCurrent = activeMediaId == m.id;
+                          final progress = progressByMedia[m.id];
+                          final fraction = progress?.fraction;
+                          final posLabel =
+                              progress != null && progress.positionMs > 0
+                              ? (progress.durationMs > 0
+                                    ? '${formatDuration(Duration(milliseconds: progress.positionMs))} / ${formatDuration(Duration(milliseconds: progress.durationMs))}'
+                                    : '已听 ${formatDuration(Duration(milliseconds: progress.positionMs))}')
+                              : null;
                           return Dismissible(
                             key: ValueKey(m.id),
                             direction: DismissDirection.endToStart,
@@ -253,42 +366,36 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                                       )
                                     : null,
                               ),
-                              subtitle: Text(
-                                m.cueCount == 0 ? '无字幕' : '${m.cueCount} 句字幕',
+                              subtitle: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    posLabel == null
+                                        ? (m.cueCount == 0
+                                              ? '无字幕'
+                                              : '${m.cueCount} 句字幕')
+                                        : '${m.cueCount == 0 ? '无字幕' : '${m.cueCount} 句字幕'} · $posLabel',
+                                  ),
+                                  if (fraction != null) ...[
+                                    const SizedBox(height: 5),
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(2),
+                                      child: LinearProgressIndicator(
+                                        key: ValueKey(
+                                          'library_progress_${m.id}',
+                                        ),
+                                        value: fraction,
+                                        minHeight: 3,
+                                        backgroundColor:
+                                            colors.surfaceContainerHighest,
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
                               trailing: const Icon(Icons.chevron_right),
-                              onTap: () async {
-                                try {
-                                  final docsDir = await ref.read(
-                                    docsDirProvider.future,
-                                  );
-                                  if (!context.mounted) return;
-                                  final fullPath = p.join(
-                                    docsDir.path,
-                                    m.audioRelPath,
-                                  );
-                                  if (!File(fullPath).existsSync()) {
-                                    _showToast('音频文件已丢失，可左滑删除后重新导入');
-                                    return;
-                                  }
-                                  final track = PlaybackTrack(
-                                    mediaId: m.id,
-                                    title: m.title,
-                                    filePath: fullPath,
-                                    cueCount: m.cueCount,
-                                  );
-                                  await Navigator.of(context).push(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) =>
-                                          PlayerPage(initialTrack: track),
-                                    ),
-                                  );
-                                } catch (_) {
-                                  if (context.mounted) {
-                                    _showToast('无法打开该音频，请稍后重试');
-                                  }
-                                }
-                              },
+                              onTap: () => unawaited(_openMediaItem(m)),
                             ),
                           );
                         },
@@ -303,6 +410,110 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
         label: const Text('导入'),
         onPressed: () => Navigator.of(context)
             .push(MaterialPageRoute<void>(builder: (_) => const ImportPage())),
+      ),
+    );
+  }
+}
+
+class _DueReviewCard extends StatelessWidget {
+  const _DueReviewCard({
+    required this.items,
+    required this.onOpen,
+    required this.onMarkReviewed,
+  });
+
+  final List<DueReviewItem> items;
+  final ValueChanged<DueReviewItem> onOpen;
+  final ValueChanged<DueReviewItem> onMarkReviewed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final visible = items.take(3).toList(growable: false);
+
+    return Container(
+      key: const ValueKey('due_review_card'),
+      padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+      decoration: BoxDecoration(
+        color: colors.primaryContainer.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colors.primary.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.history_edu_outlined, size: 18, color: colors.primary),
+              const SizedBox(width: 6),
+              Text(
+                '今日待复习（${items.length}）',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: colors.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '1→3→7→14天',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          for (final item in visible)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => onOpen(item),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.media.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              item.schedule.lastScore != null
+                                  ? '${reviewStageLabel(item.schedule.stage)} · 上次评分 ${item.schedule.lastScore!.round()}'
+                                  : reviewStageLabel(item.schedule.stage),
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  TextButton(
+                    key: ValueKey('mark_reviewed_${item.media.id}'),
+                    style: const ButtonStyle(
+                      visualDensity: VisualDensity.compact,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: () => onMarkReviewed(item),
+                    child: const Text('已复习'),
+                  ),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }

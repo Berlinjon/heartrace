@@ -55,6 +55,7 @@ class AppSettings {
     this.defaultSubtitleMode = SubtitleDisplayMode.bilingual,
     this.subtitleFontSize = SubtitleFontSize.medium,
     this.themeMode = ThemeMode.system,
+    this.onlineDictionaryEnabled = false,
   });
 
   final double defaultSpeed;
@@ -62,17 +63,23 @@ class AppSettings {
   final SubtitleFontSize subtitleFontSize;
   final ThemeMode themeMode;
 
+  /// 是否允许点词查词时在离线词库未命中后请求免费在线词典（默认关闭，保持纯离线）。
+  final bool onlineDictionaryEnabled;
+
   AppSettings copyWith({
     double? defaultSpeed,
     SubtitleDisplayMode? defaultSubtitleMode,
     SubtitleFontSize? subtitleFontSize,
     ThemeMode? themeMode,
+    bool? onlineDictionaryEnabled,
   }) {
     return AppSettings(
       defaultSpeed: defaultSpeed ?? this.defaultSpeed,
       defaultSubtitleMode: defaultSubtitleMode ?? this.defaultSubtitleMode,
       subtitleFontSize: subtitleFontSize ?? this.subtitleFontSize,
       themeMode: themeMode ?? this.themeMode,
+      onlineDictionaryEnabled:
+          onlineDictionaryEnabled ?? this.onlineDictionaryEnabled,
     );
   }
 
@@ -82,7 +89,8 @@ class AppSettings {
       other.defaultSpeed == defaultSpeed &&
       other.defaultSubtitleMode == defaultSubtitleMode &&
       other.subtitleFontSize == subtitleFontSize &&
-      other.themeMode == themeMode;
+      other.themeMode == themeMode &&
+      other.onlineDictionaryEnabled == onlineDictionaryEnabled;
 
   @override
   int get hashCode => Object.hash(
@@ -90,6 +98,7 @@ class AppSettings {
     defaultSubtitleMode,
     subtitleFontSize,
     themeMode,
+    onlineDictionaryEnabled,
   );
 }
 
@@ -105,6 +114,8 @@ abstract class AppSettingsStorage {
   Future<void> saveSubtitleFontSize(SubtitleFontSize size);
 
   Future<void> saveThemeMode(ThemeMode mode);
+
+  Future<void> saveOnlineDictionaryEnabled(bool enabled);
 }
 
 /// 基于 SharedPreferences 的设置持久化实现。
@@ -118,6 +129,7 @@ class SharedPreferencesAppSettingsStorage implements AppSettingsStorage {
   static const _subtitleModeKey = 'subtitle_display_mode';
   static const _fontSizeKey = 'subtitle_font_size';
   static const _themeModeKey = 'app_theme_mode';
+  static const _onlineDictionaryKey = 'online_dictionary_enabled';
 
   @override
   AppSettings loadSync() {
@@ -133,6 +145,7 @@ class SharedPreferencesAppSettingsStorage implements AppSettingsStorage {
         _prefs.getString(_fontSizeKey),
       ),
       themeMode: themeModeFromStorageKey(_prefs.getString(_themeModeKey)),
+      onlineDictionaryEnabled: _prefs.getBool(_onlineDictionaryKey) ?? false,
     );
   }
 
@@ -154,6 +167,11 @@ class SharedPreferencesAppSettingsStorage implements AppSettingsStorage {
   @override
   Future<void> saveThemeMode(ThemeMode mode) async {
     await _prefs.setString(_themeModeKey, themeModeToStorageKey(mode));
+  }
+
+  @override
+  Future<void> saveOnlineDictionaryEnabled(bool enabled) async {
+    await _prefs.setBool(_onlineDictionaryKey, enabled);
   }
 }
 
@@ -185,5 +203,10 @@ class InMemoryAppSettingsStorage implements AppSettingsStorage {
   @override
   Future<void> saveThemeMode(ThemeMode mode) async {
     _current = _current.copyWith(themeMode: mode);
+  }
+
+  @override
+  Future<void> saveOnlineDictionaryEnabled(bool enabled) async {
+    _current = _current.copyWith(onlineDictionaryEnabled: enabled);
   }
 }

@@ -11,6 +11,7 @@ import '../../core/pronunciation/pronunciation_models.dart';
 import '../../core/recording/voice_recorder_service.dart';
 import '../../core/subtitle/subtitle_sync.dart';
 import '../library/library_providers.dart';
+import '../review/review_providers.dart';
 import '../settings/pronunciation_providers.dart';
 import '../settings/pronunciation_settings_page.dart';
 
@@ -378,7 +379,7 @@ class _ShadowingPracticeSheetState
       if (!mounted) return;
       setState(() => _result = result);
 
-      // 异步写入本地评分记录与复习状态（不影响前台展示）。
+      // 异步写入本地评分记录与复习排期（不影响前台展示）。
       unawaited(
         ref
             .read(databaseProvider)
@@ -393,6 +394,14 @@ class _ShadowingPracticeSheetState
                 result.words.map((w) => w.toJson()).toList(growable: false),
               ),
               provider: result.provider,
+            ),
+      );
+      unawaited(
+        ref
+            .read(reviewScheduleServiceProvider)
+            .recordPronunciationResult(
+              mediaId: widget.track.mediaId,
+              score: result.overallScore,
             ),
       );
     } on PronunciationException catch (e) {
