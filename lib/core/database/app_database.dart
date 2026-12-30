@@ -298,15 +298,36 @@ class AppDatabase extends _$AppDatabase {
     required int stage,
     required DateTime nextReviewAt,
     double? lastScore,
-  }) => into(reviewSchedules).insertOnConflictUpdate(
-    ReviewSchedulesCompanion(
-      mediaId: Value(mediaId),
-      stage: Value(stage),
-      nextReviewAt: Value(nextReviewAt),
-      lastScore: Value(lastScore),
-      updatedAt: Value(DateTime.now()),
-    ),
-  );
+  }) {
+    return transaction(() async {
+      final existing = await findReviewSchedule(mediaId);
+      if (existing != null) {
+        await (update(
+          reviewSchedules,
+        )..where((t) => t.id.equals(existing.id))).write(
+          ReviewSchedulesCompanion(
+            stage: Value(stage),
+            nextReviewAt: Value(nextReviewAt),
+            lastScore: Value(lastScore),
+            updatedAt: Value(DateTime.now()),
+          ),
+        );
+      } else {
+        await into(reviewSchedules).insert(
+          ReviewSchedulesCompanion.insert(
+            mediaId: mediaId,
+            stage: Value(stage),
+            nextReviewAt: nextReviewAt,
+            lastScore: Value(lastScore),
+          ),
+        );
+      }
+    });
+  }
+
+  Future<ReviewSchedule?> findReviewSchedule(int mediaId) =>
+      (select(reviewSchedules)..where((t) => t.mediaId.equals(mediaId)))
+          .getSingleOrNull();
 
   Stream<List<ReviewSchedule>> watchDueReviewSchedules(DateTime now) =>
       (select(reviewSchedules)

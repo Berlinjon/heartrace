@@ -21,6 +21,7 @@ class PlayerState {
     this.loopRange,
     this.abStart,
     this.singleCueMaxRepeats,
+    this.favoritesOnlyMode = false,
     this.errorMessage,
   });
 
@@ -63,6 +64,9 @@ class PlayerState {
 
   /// 单句循环次数偏好：`null` 表示无限循环，否则为固定次数（如 3 / 5）。
   final int? singleCueMaxRepeats;
+
+  /// 是否开启「仅播难句模式」（仅在当前音频已收藏的难句间跳转循环）。
+  final bool favoritesOnlyMode;
 
   final String? errorMessage;
 
@@ -111,6 +115,7 @@ class PlayerState {
     bool clearAbStart = false,
     int? singleCueMaxRepeats,
     bool clearSingleCueMaxRepeats = false,
+    bool? favoritesOnlyMode,
     String? errorMessage,
     bool clearError = false,
   }) {
@@ -136,6 +141,7 @@ class PlayerState {
       singleCueMaxRepeats: clearSingleCueMaxRepeats
           ? null
           : (singleCueMaxRepeats ?? this.singleCueMaxRepeats),
+      favoritesOnlyMode: favoritesOnlyMode ?? this.favoritesOnlyMode,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }

@@ -33,11 +33,14 @@ class PlayerController extends Notifier<PlayerState> {
   SubtitleDisplayMode _lastVisibleSubtitleMode = SubtitleDisplayMode.bilingual;
   int? _lastSavedMediaId;
   int _lastSavedPosMs = -1;
+  int? _lastSavedDurationMediaId;
+  int _lastSavedDurationMs = -1;
   int _completedLoopCount = 0;
   bool _loopSeeking = false;
   bool _disposed = false;
 
   List<TimedSubtitle> _activeCues = const [];
+  Set<int> _favoritedStartMs = const {};
   int _lastPausedCueIdx = -1;
   Timer? _sentencePauseTimer;
   Timer? _sleepTimer;
@@ -176,6 +179,17 @@ class PlayerController extends Notifier<PlayerState> {
       ),
     );
 
+    final activeTrack = state.currentTrack;
+    if (activeTrack != null &&
+        snap.duration > Duration.zero &&
+        (_lastSavedDurationMediaId != activeTrack.mediaId ||
+            (_lastSavedDurationMs - snap.duration.inMilliseconds).abs() >=
+                1000)) {
+      _lastSavedDurationMediaId = activeTrack.mediaId;
+      _lastSavedDurationMs = snap.duration.inMilliseconds;
+      unawaited(_storage.saveDuration(activeTrack.mediaId, snap.duration));
+    }
+
     if (snap.status == PlaybackStatus.completed &&
         previousStatus != PlaybackStatus.completed) {
       _flushStudyTime(keepTracking: false);
@@ -183,12 +197,21 @@ class PlayerController extends Notifier<PlayerState> {
       if (state.sleepTimerPreset == SleepTimerPreset.endOfTrack) {
         _cancelSleepTimer();
         _completedLoopCount = 0;
-        _setState(state.copyWith(clearLoopRange: true));
+        _setState(
+          state.copyWith(clearLoopRange: true, favoritesOnlyMode: false),
+        );
       } else {
         final loop = state.loopRange;
         if (loop != null) {
           unawaited(_onLoopBoundaryReached(loop, resumeAfterLoop: true));
           return;
+        }
+        if (state.favoritesOnlyMode && _activeCues.isNotEmpty) {
+          final favCues = _favoritedCues(_activeCues);
+          if (favCues.isNotEmpty) {
+            unawaited(_jumpToFavoritedCue(favCues.first, resume: true));
+            return;
+          }
         }
       }
       final track = state.currentTrack;
@@ -226,6 +249,39 @@ class PlayerController extends Notifier<PlayerState> {
     if (loop != null && state.playing && loop.hasReachedEnd(pos)) {
       unawaited(_onLoopBoundaryReached(loop));
       return;
+    }
+
+    if (loop == null &&
+        state.playing &&
+        state.favoritesOnlyMode &&
+        _activeCues.isNotEmpty &&
+        !_loopSeeking) {
+      final favCues = _favoritedCues(_activeCues);
+      if (favCues.isNotEmpty) {
+        TimedSubtitle? nextTarget;
+        var insideFavorite = false;
+        for (var i = 0; i < favCues.length; i++) {
+          final favCue = favCues[i];
+          final fullIdx = _activeCues.indexOf(favCue);
+          final nextInAll = fullIdx >= 0 && fullIdx + 1 < _activeCues.length
+              ? _activeCues[fullIdx + 1]
+              : null;
+          final start = _cueAudioTime(favCue.start);
+          final end = _safeCueEnd(favCue, nextCue: nextInAll);
+          if (pos >= start && pos < end) {
+            insideFavorite = true;
+            break;
+          }
+          if (pos < start) {
+            nextTarget = favCue;
+            break;
+          }
+        }
+        if (!insideFavorite) {
+          unawaited(_jumpToFavoritedCue(nextTarget ?? favCues.first));
+          return;
+        }
+      }
     }
 
     if (loop == null &&
@@ -354,6 +410,7 @@ class PlayerController extends Notifier<PlayerState> {
         speed: savedSpeed,
         subtitleMode: savedSubtitleMode,
         subtitleOffsetMs: savedOffsetMs,
+        favoritesOnlyMode: false,
         clearLoopRange: true,
         clearAbStart: true,
         clearError: true,
@@ -501,9 +558,29 @@ class PlayerController extends Notifier<PlayerState> {
     }
   }
 
-  /// 跳到上一句起始时间（首句不越界）；若开启单句循环则同步更新循环区间。
+  /// 跳到上一句起始时间（首句不越界）；若开启单句循环则同步更新循环区间；
+  /// 若开启「仅播难句模式」，则在已收藏难句之间跳转。
   Future<void> previousCue(List<TimedSubtitle> cues) async {
     if (!state.hasTrack || cues.isEmpty) return;
+    if (state.favoritesOnlyMode) {
+      final favCues = _favoritedCues(cues);
+      if (favCues.isNotEmpty) {
+        final effectiveMs = _effectiveSubtitlePositionMs(state.position);
+        var target = favCues.first;
+        for (var i = favCues.length - 1; i >= 0; i--) {
+          if (favCues[i].startMs < effectiveMs - 300) {
+            target = favCues[i];
+            break;
+          }
+        }
+        final fullIdx = cues.indexOf(target);
+        final next = fullIdx >= 0 && fullIdx + 1 < cues.length
+            ? cues[fullIdx + 1]
+            : null;
+        await seekToCue(target, nextCue: next);
+        return;
+      }
+    }
     final currentIdx = findActiveCueIndex(
       cues,
       _effectiveSubtitlePositionMs(state.position),
@@ -513,9 +590,26 @@ class PlayerController extends Notifier<PlayerState> {
     await seekToCue(cues[targetIdx], nextCue: next);
   }
 
-  /// 跳到下一句起始时间（末句不越界）；若开启单句循环则同步更新循环区间。
+  /// 跳到下一句起始时间（末句不越界）；若开启单句循环则同步更新循环区间；
+  /// 若开启「仅播难句模式」，则在已收藏难句之间跳转。
   Future<void> nextCue(List<TimedSubtitle> cues) async {
     if (!state.hasTrack || cues.isEmpty) return;
+    if (state.favoritesOnlyMode) {
+      final favCues = _favoritedCues(cues);
+      if (favCues.isNotEmpty) {
+        final effectiveMs = _effectiveSubtitlePositionMs(state.position);
+        final target = favCues.firstWhere(
+          (c) => c.startMs > effectiveMs + 100,
+          orElse: () => favCues.first,
+        );
+        final fullIdx = cues.indexOf(target);
+        final next = fullIdx >= 0 && fullIdx + 1 < cues.length
+            ? cues[fullIdx + 1]
+            : null;
+        await seekToCue(target, nextCue: next);
+        return;
+      }
+    }
     final currentIdx = findActiveCueIndex(
       cues,
       _effectiveSubtitlePositionMs(state.position),
@@ -525,6 +619,83 @@ class PlayerController extends Notifier<PlayerState> {
         : (currentIdx >= cues.length - 1 ? cues.length - 1 : currentIdx + 1);
     final next = targetIdx + 1 < cues.length ? cues[targetIdx + 1] : null;
     await seekToCue(cues[targetIdx], nextCue: next);
+  }
+
+  List<TimedSubtitle> _favoritedCues(List<TimedSubtitle> cues) {
+    if (_favoritedStartMs.isEmpty) return const [];
+    return cues
+        .where((c) => _favoritedStartMs.contains(c.startMs))
+        .toList(growable: false);
+  }
+
+  Future<void> _jumpToFavoritedCue(
+    TimedSubtitle cue, {
+    bool resume = false,
+  }) async {
+    if (_loopSeeking || _disposed) return;
+    _loopSeeking = true;
+    try {
+      await _engine.seek(_cueAudioTime(cue.start));
+      if (resume && !_disposed) {
+        await _engine.play();
+      }
+    } finally {
+      _loopSeeking = false;
+    }
+  }
+
+  /// 同步当前音频已收藏难句的起始时间戳集合（供「仅播难句模式」使用）。
+  void setFavoritedStartMs(Set<int> startMs) {
+    _favoritedStartMs = startMs;
+    if (state.favoritesOnlyMode && startMs.isEmpty) {
+      _setState(state.copyWith(favoritesOnlyMode: false));
+    }
+  }
+
+  /// 切换「仅播难句模式」：开启后自动在已收藏难句间连续跳转循环。
+  Future<void> toggleFavoritesOnlyMode(List<TimedSubtitle> cues) async {
+    if (!state.hasTrack || cues.isEmpty) return;
+    if (state.favoritesOnlyMode) {
+      _setState(state.copyWith(favoritesOnlyMode: false));
+      return;
+    }
+    final favCues = _favoritedCues(cues);
+    if (favCues.isEmpty) return;
+
+    _completedLoopCount = 0;
+    _setState(
+      state.copyWith(
+        favoritesOnlyMode: true,
+        clearLoopRange: true,
+        clearAbStart: true,
+      ),
+    );
+
+    final pos = state.position;
+    TimedSubtitle? target;
+    var inside = false;
+    for (final favCue in favCues) {
+      final fullIdx = cues.indexOf(favCue);
+      final nextInAll = fullIdx >= 0 && fullIdx + 1 < cues.length
+          ? cues[fullIdx + 1]
+          : null;
+      final start = _cueAudioTime(favCue.start);
+      final end = _safeCueEnd(favCue, nextCue: nextInAll);
+      if (pos >= start && pos < end) {
+        inside = true;
+        break;
+      }
+      if (pos < start) {
+        target = favCue;
+        break;
+      }
+    }
+    if (!inside) {
+      await seek(_cueAudioTime((target ?? favCues.first).start));
+    }
+    if (!state.playing) {
+      await play();
+    }
   }
 
   /// 一键开关当前句循环；开启时若进度不在当前句内则自动跳至句首并开始播放。
@@ -676,6 +847,7 @@ class PlayerController extends Notifier<PlayerState> {
   /// 资料库删除音频时调用：清除已存进度与字幕偏移，若正是当前曲目则停止播放。
   Future<void> handleMediaDeleted(int mediaId) async {
     await _storage.removePosition(mediaId);
+    await _storage.removeDuration(mediaId);
     await _storage.removeSubtitleOffsetMs(mediaId);
     await _storage.removeLastPlayed(mediaId);
     if (state.currentTrack?.mediaId == mediaId) {
@@ -805,7 +977,13 @@ class PlayerController extends Notifier<PlayerState> {
 
   Future<void> setLoopRange(LoopRange range, {bool seekToStart = true}) async {
     _completedLoopCount = 0;
-    _setState(state.copyWith(loopRange: range, clearAbStart: true));
+    _setState(
+      state.copyWith(
+        loopRange: range,
+        clearAbStart: true,
+        favoritesOnlyMode: false,
+      ),
+    );
     if (seekToStart) {
       await seek(range.start);
     }

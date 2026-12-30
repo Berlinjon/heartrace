@@ -141,6 +141,14 @@ class SettingsPage extends ConsumerWidget {
               ),
             ),
           ),
+          SwitchListTile(
+            key: const ValueKey('settings_online_dictionary_switch'),
+            secondary: const Icon(Icons.menu_book_outlined),
+            title: const Text('点词查词联网增强（可选）'),
+            subtitle: const Text('离线高频词库未命中时，自动查询免费开放词典'),
+            value: settings.onlineDictionaryEnabled,
+            onChanged: (v) => unawaited(ctl.setOnlineDictionaryEnabled(v)),
+          ),
           const Divider(height: 1),
           const _SectionHeader(title: '存储管理'),
           ListTile(

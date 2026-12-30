@@ -98,7 +98,7 @@ void main() {
   testWidgets('检查更新：发现新版本后可稍后再说或下载', (tester) async {
     final launched = <Uri>[];
     const apkUrl =
-        'https://github.com/Berlinjon/heartrace/releases/download/v1.1.1/HearTrace-v1.1.1.apk';
+        'https://github.com/Berlinjon/heartrace/releases/download/v1.3.1/HearTrace-v1.3.1.apk';
 
     await _pumpSettings(
       tester,
@@ -114,12 +114,12 @@ void main() {
               return AppUpdateHttpResponse(
                 statusCode: 200,
                 body: jsonEncode({
-                  'tag_name': 'v1.1.1',
+                  'tag_name': 'v1.3.1',
                   'body': '新增应用内检查更新',
-                  'html_url': 'https://github.com/Berlinjon/heartrace/releases/tag/v1.1.1',
+                  'html_url': 'https://github.com/Berlinjon/heartrace/releases/tag/v1.3.1',
                   'assets': [
                     {
-                      'name': 'HearTrace-v1.1.1.apk',
+                      'name': 'HearTrace-v1.3.1.apk',
                       'browser_download_url': apkUrl,
                     },
                   ],
@@ -134,7 +134,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('发现新版本'), findsOneWidget);
-    expect(find.text('最新版本：v1.1.1'), findsOneWidget);
+    expect(find.text('最新版本：v1.3.1'), findsOneWidget);
     expect(find.text('新增应用内检查更新'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('settings_check_update_later')));

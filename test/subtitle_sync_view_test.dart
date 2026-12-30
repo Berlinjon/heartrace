@@ -114,8 +114,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('播放'), findsOneWidget);
 
-    // 点击第 3 句（startMs = 12000）
-    await tester.tap(find.byKey(const ValueKey('subtitle_cue_3')));
+    // 点击第 3 句（startMs = 12000）；激活句底部新增操作栏后先确保目标句滚入可视区再点按。
+    final cue3 = find.byKey(const ValueKey('subtitle_cue_3'));
+    await tester.ensureVisible(cue3);
+    await tester.pumpAndSettle();
+    await tester.tap(cue3);
     await tester.pumpAndSettle();
 
     expect(engine.seekHistory.last, const Duration(milliseconds: 12000));

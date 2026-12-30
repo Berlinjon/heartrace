@@ -53,3 +53,40 @@ final recentPlayedTimestampsProvider = FutureProvider<Map<int, int>>((
   ref.watch(playerControllerProvider.select((s) => s.currentTrack?.mediaId));
   return ref.watch(playbackStorageProvider).loadLastPlayedTimestamps();
 });
+
+/// 单条音频的已保存播放进度快照。
+class MediaPlaybackProgress {
+  const MediaPlaybackProgress({
+    required this.positionMs,
+    required this.durationMs,
+  });
+
+  final int positionMs;
+  final int durationMs;
+
+  double? get fraction {
+    if (durationMs <= 0 || positionMs <= 0) return null;
+    return (positionMs / durationMs).clamp(0.0, 1.0);
+  }
+}
+
+/// 各音频播放进度映射（`mediaId -> MediaPlaybackProgress`），用于资料库进度条展示。
+final mediaPlaybackProgressProvider =
+    FutureProvider<Map<int, MediaPlaybackProgress>>((ref) async {
+      ref.watch(mediaListProvider);
+      ref.watch(
+        playerControllerProvider.select((s) => s.currentTrack?.mediaId),
+      );
+      ref.watch(playerControllerProvider.select((s) => s.playing));
+      final storage = ref.watch(playbackStorageProvider);
+      final positions = await storage.loadAllPositions();
+      final durations = await storage.loadAllDurations();
+      final ids = {...positions.keys, ...durations.keys};
+      return {
+        for (final id in ids)
+          id: MediaPlaybackProgress(
+            positionMs: positions[id] ?? 0,
+            durationMs: durations[id] ?? 0,
+          ),
+      };
+    });

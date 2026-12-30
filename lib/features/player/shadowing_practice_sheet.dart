@@ -11,11 +11,13 @@ import '../../core/pronunciation/pronunciation_models.dart';
 import '../../core/recording/voice_recorder_service.dart';
 import '../../core/subtitle/subtitle_sync.dart';
 import '../library/library_providers.dart';
+import '../review/review_providers.dart';
 import '../settings/pronunciation_providers.dart';
 import '../settings/pronunciation_settings_page.dart';
 
 /// 单句跟读与发音评估面板：
 /// - 默认纯离线可用：播原声、录音、听我的录音、原声→我的连播对比；
+/// - 支持在面板内直接切换上一句 / 下一句连续刷句，无需反复关闭弹窗；
 /// - 若用户已在设置中开启 BYOK 发音评估，则可一键获取总分与词级高亮反馈，并自动写入本地评分记录。
 class ShadowingPracticeSheet extends ConsumerStatefulWidget {
   const ShadowingPracticeSheet({
@@ -24,16 +26,30 @@ class ShadowingPracticeSheet extends ConsumerStatefulWidget {
     required this.cue,
     required this.clipStart,
     required this.clipEnd,
+    this.cues,
+    this.initialIndex = 0,
+    this.subtitleOffsetMs = 0,
+    this.trackDurationMs = 0,
     this.recorder,
+    this.onCueChanged,
     this.onSaveSentenceFavorite,
+    this.onSaveCueFavorite,
   });
 
   final PlaybackTrack track;
   final TimedSubtitle cue;
   final Duration clipStart;
   final Duration clipEnd;
+
+  /// 可选整篇字幕列表；传入后支持面板内上一句 / 下一句连续跟读。
+  final List<TimedSubtitle>? cues;
+  final int initialIndex;
+  final int subtitleOffsetMs;
+  final int trackDurationMs;
   final VoiceRecorderService? recorder;
+  final ValueChanged<TimedSubtitle>? onCueChanged;
   final VoidCallback? onSaveSentenceFavorite;
+  final ValueChanged<TimedSubtitle>? onSaveCueFavorite;
 
   @override
   ConsumerState<ShadowingPracticeSheet> createState() =>
@@ -46,8 +62,11 @@ class _ShadowingPracticeSheetState
     extends ConsumerState<ShadowingPracticeSheet> {
   late final VoiceRecorderService _recorder;
   late final bool _ownsRecorder;
-  final ja.AudioPlayer _previewPlayer = ja.AudioPlayer();
+  ja.AudioPlayer? _previewPlayer;
 
+  ja.AudioPlayer get _player => _previewPlayer ??= ja.AudioPlayer();
+
+  late int _currentIndex;
   bool _recording = false;
   Timer? _recordTicker;
   Duration _recordingElapsed = Duration.zero;
@@ -58,11 +77,73 @@ class _ShadowingPracticeSheetState
   PronunciationResult? _result;
   String? _errorMessage;
 
+  List<TimedSubtitle> get _effectiveCues =>
+      widget.cues != null && widget.cues!.isNotEmpty
+      ? widget.cues!
+      : [widget.cue];
+
+  TimedSubtitle get _currentCue => _effectiveCues[_currentIndex];
+
+  bool get _hasMultipleCues => _effectiveCues.length > 1;
+
+  bool get _canGoPrev => _hasMultipleCues && _currentIndex > 0;
+
+  bool get _canGoNext =>
+      _hasMultipleCues && _currentIndex < _effectiveCues.length - 1;
+
+  ({Duration start, Duration end}) _currentClipRange() {
+    final cues = widget.cues;
+    if (cues == null || cues.isEmpty) {
+      return (start: widget.clipStart, end: widget.clipEnd);
+    }
+    final cue = _currentCue;
+    final nextCue = _currentIndex + 1 < cues.length
+        ? cues[_currentIndex + 1]
+        : null;
+    final startMs = (cue.startMs + widget.subtitleOffsetMs).clamp(0, 1 << 30);
+    var endMs = cue.endMs > cue.startMs
+        ? cue.endMs + widget.subtitleOffsetMs
+        : (nextCue != null && nextCue.startMs > cue.startMs
+              ? nextCue.startMs + widget.subtitleOffsetMs
+              : startMs + 3000);
+    if (endMs <= startMs) {
+      endMs = startMs + 3000;
+    }
+    if (widget.trackDurationMs > 0 && endMs > widget.trackDurationMs) {
+      endMs = widget.trackDurationMs;
+    }
+    return (
+      start: Duration(milliseconds: startMs),
+      end: Duration(milliseconds: endMs),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
     _ownsRecorder = widget.recorder == null;
     _recorder = widget.recorder ?? RecordVoiceRecorderService();
+    _currentIndex = widget.initialIndex.clamp(0, _effectiveCues.length - 1);
+  }
+
+  Future<void> _switchToIndex(int nextIndex) async {
+    if (_recording || _assessing) return;
+    if (nextIndex < 0 || nextIndex >= _effectiveCues.length) return;
+    if (nextIndex == _currentIndex) return;
+
+    await _stopPreview();
+    final oldClip = _clip;
+    if (oldClip != null) {
+      unawaited(_recorder.deleteClip(oldClip.filePath));
+    }
+    if (!mounted) return;
+    setState(() {
+      _currentIndex = nextIndex;
+      _clip = null;
+      _result = null;
+      _errorMessage = null;
+    });
+    widget.onCueChanged?.call(_currentCue);
   }
 
   @override
@@ -78,12 +159,16 @@ class _ShadowingPracticeSheetState
     if (_ownsRecorder) {
       unawaited(_recorder.dispose());
     }
-    unawaited(_previewPlayer.dispose());
+    if (_previewPlayer != null) {
+      unawaited(_previewPlayer!.dispose());
+    }
     super.dispose();
   }
 
   Future<void> _stopPreview() async {
-    await _previewPlayer.stop();
+    if (_previewPlayer != null) {
+      await _previewPlayer!.stop();
+    }
     if (mounted && _replayMode != _ReplayMode.none) {
       setState(() => _replayMode = _ReplayMode.none);
     }
@@ -96,16 +181,18 @@ class _ShadowingPracticeSheetState
       _errorMessage = null;
     });
     try {
-      await _previewPlayer.stop();
-      await _previewPlayer.setAudioSource(
+      final range = _currentClipRange();
+      final player = _player;
+      await player.stop();
+      await player.setAudioSource(
         ja.ClippingAudioSource(
           child: ja.AudioSource.file(widget.track.filePath),
-          start: widget.clipStart,
-          end: widget.clipEnd,
+          start: range.start,
+          end: range.end,
         ),
       );
-      await _previewPlayer.play();
-      await _previewPlayer.processingStateStream.firstWhere(
+      await player.play();
+      await player.processingStateStream.firstWhere(
         (s) => s == ja.ProcessingState.completed || s == ja.ProcessingState.idle,
       );
     } catch (_) {
@@ -127,10 +214,11 @@ class _ShadowingPracticeSheetState
       _errorMessage = null;
     });
     try {
-      await _previewPlayer.stop();
-      await _previewPlayer.setFilePath(clip.filePath);
-      await _previewPlayer.play();
-      await _previewPlayer.processingStateStream.firstWhere(
+      final player = _player;
+      await player.stop();
+      await player.setFilePath(clip.filePath);
+      await player.play();
+      await player.processingStateStream.firstWhere(
         (s) => s == ja.ProcessingState.completed || s == ja.ProcessingState.idle,
       );
     } catch (_) {
@@ -152,16 +240,18 @@ class _ShadowingPracticeSheetState
       _errorMessage = null;
     });
     try {
-      await _previewPlayer.stop();
-      await _previewPlayer.setAudioSource(
+      final range = _currentClipRange();
+      final player = _player;
+      await player.stop();
+      await player.setAudioSource(
         ja.ClippingAudioSource(
           child: ja.AudioSource.file(widget.track.filePath),
-          start: widget.clipStart,
-          end: widget.clipEnd,
+          start: range.start,
+          end: range.end,
         ),
       );
-      await _previewPlayer.play();
-      await _previewPlayer.processingStateStream.firstWhere(
+      await player.play();
+      await player.processingStateStream.firstWhere(
         (s) => s == ja.ProcessingState.completed || s == ja.ProcessingState.idle,
       );
       if (!mounted || _replayMode != _ReplayMode.compare) return;
@@ -169,9 +259,9 @@ class _ShadowingPracticeSheetState
       await Future<void>.delayed(const Duration(milliseconds: 350));
       if (!mounted || _replayMode != _ReplayMode.compare) return;
 
-      await _previewPlayer.setFilePath(clip.filePath);
-      await _previewPlayer.play();
-      await _previewPlayer.processingStateStream.firstWhere(
+      await player.setFilePath(clip.filePath);
+      await player.play();
+      await player.processingStateStream.firstWhere(
         (s) => s == ja.ProcessingState.completed || s == ja.ProcessingState.idle,
       );
     } catch (_) {
@@ -207,7 +297,7 @@ class _ShadowingPracticeSheetState
     final previous = _clip;
     try {
       await _recorder.start(
-        fileNamePrefix: 'm${widget.track.mediaId}_c${widget.cue.idx}',
+        fileNamePrefix: 'm${widget.track.mediaId}_c${_currentCue.idx}',
       );
       if (previous != null) {
         unawaited(_recorder.deleteClip(previous.filePath));
@@ -289,21 +379,22 @@ class _ShadowingPracticeSheetState
 
     try {
       final config = ref.read(pronunciationConfigProvider).asData?.value;
+      final cue = _currentCue;
       final result = await scorer.assess(
         wavFile: File(clip.filePath),
-        referenceText: widget.cue.en,
+        referenceText: cue.en,
         locale: config?.normalizedLocale ?? 'en-US',
       );
       if (!mounted) return;
       setState(() => _result = result);
 
-      // 异步写入本地评分记录与复习状态（不影响前台展示）。
+      // 异步写入本地评分记录与复习排期（不影响前台展示）。
       unawaited(
         ref
             .read(databaseProvider)
             .savePronunciationScore(
               mediaId: widget.track.mediaId,
-              startMs: widget.cue.startMs,
+              startMs: cue.startMs,
               overallScore: result.overallScore,
               accuracyScore: result.accuracyScore,
               fluencyScore: result.fluencyScore,
@@ -312,6 +403,14 @@ class _ShadowingPracticeSheetState
                 result.words.map((w) => w.toJson()).toList(growable: false),
               ),
               provider: result.provider,
+            ),
+      );
+      unawaited(
+        ref
+            .read(reviewScheduleServiceProvider)
+            .recordPronunciationResult(
+              mediaId: widget.track.mediaId,
+              score: result.overallScore,
             ),
       );
     } on PronunciationException catch (e) {
@@ -355,6 +454,46 @@ class _ShadowingPracticeSheetState
                 ),
               ],
             ),
+            if (_hasMultipleCues) ...[
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  TextButton.icon(
+                    key: const ValueKey('shadowing_prev_cue_btn'),
+                    onPressed: _canGoPrev && !_recording && !_assessing
+                        ? () => unawaited(_switchToIndex(_currentIndex - 1))
+                        : null,
+                    icon: const Icon(Icons.chevron_left, size: 18),
+                    label: const Text('上一句'),
+                    style: const ButtonStyle(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '第 ${_currentIndex + 1} / ${_effectiveCues.length} 句',
+                    key: const ValueKey('shadowing_cue_progress'),
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  const Spacer(),
+                  TextButton.icon(
+                    key: const ValueKey('shadowing_next_cue_btn'),
+                    onPressed: _canGoNext && !_recording && !_assessing
+                        ? () => unawaited(_switchToIndex(_currentIndex + 1))
+                        : null,
+                    icon: const Icon(Icons.chevron_right, size: 18),
+                    iconAlignment: IconAlignment.end,
+                    label: const Text('下一句'),
+                    style: const ButtonStyle(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.all(14),
@@ -369,13 +508,13 @@ class _ShadowingPracticeSheetState
                     _WordScoreHighlightText(words: _result!.words)
                   else
                     Text(
-                      widget.cue.en.trim(),
+                      _currentCue.en.trim(),
                       style: theme.textTheme.bodyLarge?.copyWith(height: 1.45),
                     ),
-                  if (widget.cue.zh.trim().isNotEmpty) ...[
+                  if (_currentCue.zh.trim().isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Text(
-                      widget.cue.zh.trim(),
+                      _currentCue.zh.trim(),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
@@ -505,7 +644,9 @@ class _ShadowingPracticeSheetState
               const SizedBox(height: 14),
               _PronunciationScoreCard(
                 result: _result!,
-                onSaveSentenceFavorite: widget.onSaveSentenceFavorite,
+                onSaveSentenceFavorite: widget.onSaveCueFavorite != null
+                    ? () => widget.onSaveCueFavorite!(_currentCue)
+                    : widget.onSaveSentenceFavorite,
               ),
             ],
           ],

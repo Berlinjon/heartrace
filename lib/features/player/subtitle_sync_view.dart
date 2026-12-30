@@ -454,149 +454,242 @@ class _SubtitleCueTile extends StatelessWidget {
             onTap: onTap,
             onLongPress: onCollectWord,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
-              child: Row(
+              padding: EdgeInsets.fromLTRB(
+                12,
+                10,
+                isActive ? 12 : 6,
+                isActive ? 10 : 10,
+              ),
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    width: 3,
-                    height: isActive ? 22 : 0,
-                    margin: const EdgeInsets.only(right: 10, top: 2),
-                    decoration: BoxDecoration(
-                      color: colors.primary,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        width: 3,
+                        height: isActive ? 22 : 0,
+                        margin: const EdgeInsets.only(right: 10, top: 2),
+                        decoration: BoxDecoration(
+                          color: colors.primary,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (showEn)
+                              _buildEnglishText(
+                                enText: enText,
+                                baseStyle: theme.textTheme.bodyLarge?.copyWith(
+                                  fontSize: enFontSize,
+                                  fontWeight: isActive
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                  color: enText.isEmpty
+                                      ? colors.onSurfaceVariant
+                                      : (isActive
+                                            ? colors.onPrimaryContainer
+                                            : colors.onSurface.withValues(
+                                                alpha: 0.78,
+                                              )),
+                                  height: 1.45,
+                                ),
+                                colors: colors,
+                              ),
+                            if (showEn && showZh && zhText.isNotEmpty)
+                              const SizedBox(height: 4),
+                            if (showZh &&
+                                (mode == SubtitleDisplayMode.chineseOnly ||
+                                    zhText.isNotEmpty))
+                              _buildChineseArea(
+                                zhText: zhText,
+                                zhStyle: theme.textTheme.bodyMedium?.copyWith(
+                                  fontSize: zhFontSize,
+                                  fontWeight:
+                                      isActive &&
+                                          mode ==
+                                              SubtitleDisplayMode.chineseOnly
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                  color: isActive
+                                      ? colors.onPrimaryContainer.withValues(
+                                          alpha: 0.85,
+                                        )
+                                      : colors.onSurfaceVariant.withValues(
+                                          alpha: 0.82,
+                                        ),
+                                  height: 1.38,
+                                ),
+                                colors: colors,
+                                theme: theme,
+                              ),
+                          ],
+                        ),
+                      ),
+                      if (!isActive &&
+                          (onCollectWord != null || onToggleFavorite != null))
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (onCollectWord != null)
+                              IconButton(
+                                key: ValueKey('fav_word_${cue.idx}'),
+                                icon: Icon(
+                                  Icons.bookmark_add_outlined,
+                                  size: 18,
+                                  color: colors.onSurfaceVariant.withValues(
+                                    alpha: 0.65,
+                                  ),
+                                ),
+                                tooltip: '收藏生词',
+                                visualDensity: VisualDensity.compact,
+                                constraints: const BoxConstraints.tightFor(
+                                  width: 28,
+                                  height: 28,
+                                ),
+                                padding: EdgeInsets.zero,
+                                onPressed: onCollectWord,
+                              ),
+                            if (onToggleFavorite != null)
+                              IconButton(
+                                key: ValueKey('fav_star_${cue.idx}'),
+                                icon: Icon(
+                                  isFavorited ? Icons.star : Icons.star_outline,
+                                  size: 19,
+                                  color: isFavorited
+                                      ? colors.primary
+                                      : colors.onSurfaceVariant.withValues(
+                                          alpha: 0.65,
+                                        ),
+                                ),
+                                tooltip: isFavorited ? '取消收藏难句' : '收藏难句',
+                                visualDensity: VisualDensity.compact,
+                                constraints: const BoxConstraints.tightFor(
+                                  width: 28,
+                                  height: 28,
+                                ),
+                                padding: EdgeInsets.zero,
+                                onPressed: onToggleFavorite,
+                              ),
+                          ],
+                        ),
+                    ],
                   ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (showEn)
-                          _buildEnglishText(
-                            enText: enText,
-                            baseStyle: theme.textTheme.bodyLarge?.copyWith(
-                              fontSize: enFontSize,
-                              fontWeight: isActive
-                                  ? FontWeight.w600
-                                  : FontWeight.w400,
-                              color: enText.isEmpty
-                                  ? colors.onSurfaceVariant
-                                  : (isActive
-                                        ? colors.onPrimaryContainer
-                                        : colors.onSurface),
-                              height: 1.4,
+                  if (isActive &&
+                      (onOpenShadowing != null ||
+                          onOpenDictation != null ||
+                          onCollectWord != null ||
+                          onToggleFavorite != null)) ...[
+                    const SizedBox(height: 8),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 13),
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          if (onOpenShadowing != null)
+                            _CueActionPill(
+                              key: ValueKey('shadowing_btn_${cue.idx}'),
+                              icon: Icons.mic_none,
+                              label: '跟读',
+                              tooltip: '单句跟读与评分',
+                              highlighted: true,
+                              onTap: onOpenShadowing!,
                             ),
-                            colors: colors,
-                          ),
-                        if (showEn && showZh && zhText.isNotEmpty)
-                          const SizedBox(height: 4),
-                        if (showZh &&
-                            (mode == SubtitleDisplayMode.chineseOnly ||
-                                zhText.isNotEmpty))
-                          _buildChineseArea(
-                            zhText: zhText,
-                            zhStyle: theme.textTheme.bodyMedium?.copyWith(
-                              fontSize: zhFontSize,
-                              fontWeight:
-                                  isActive &&
-                                      mode == SubtitleDisplayMode.chineseOnly
-                                  ? FontWeight.w600
-                                  : FontWeight.w400,
-                              color: isActive
-                                  ? colors.onPrimaryContainer.withValues(
-                                      alpha: 0.85,
-                                    )
-                                  : colors.onSurfaceVariant,
-                              height: 1.35,
+                          if (onOpenDictation != null)
+                            _CueActionPill(
+                              key: ValueKey('dictation_check_${cue.idx}'),
+                              icon: Icons.edit_note,
+                              label: '听写',
+                              tooltip: '听写拼写核对',
+                              highlighted: true,
+                              onTap: onOpenDictation!,
                             ),
-                            colors: colors,
-                            theme: theme,
-                          ),
-                      ],
+                          if (onCollectWord != null)
+                            _CueActionPill(
+                              key: ValueKey('fav_word_${cue.idx}'),
+                              icon: Icons.bookmark_add_outlined,
+                              label: '收词',
+                              tooltip: '收藏生词',
+                              onTap: onCollectWord!,
+                            ),
+                          if (onToggleFavorite != null)
+                            _CueActionPill(
+                              key: ValueKey('fav_star_${cue.idx}'),
+                              icon: isFavorited
+                                  ? Icons.star
+                                  : Icons.star_outline,
+                              label: isFavorited ? '已收藏' : '收藏',
+                              tooltip: isFavorited ? '取消收藏难句' : '收藏难句',
+                              highlighted: isFavorited,
+                              onTap: onToggleFavorite!,
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                  if (onOpenShadowing != null ||
-                      onOpenDictation != null ||
-                      onToggleFavorite != null ||
-                      onCollectWord != null)
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (onOpenShadowing != null)
-                          IconButton(
-                            key: ValueKey('shadowing_btn_${cue.idx}'),
-                            icon: Icon(
-                              Icons.mic_none,
-                              size: 20,
-                              color: colors.primary,
-                            ),
-                            tooltip: '单句跟读与评分',
-                            visualDensity: VisualDensity.compact,
-                            constraints: const BoxConstraints.tightFor(
-                              width: 32,
-                              height: 32,
-                            ),
-                            padding: EdgeInsets.zero,
-                            onPressed: onOpenShadowing,
-                          ),
-                        if (onOpenDictation != null)
-                          IconButton(
-                            key: ValueKey('dictation_check_${cue.idx}'),
-                            icon: Icon(
-                              Icons.edit_note,
-                              size: 20,
-                              color: colors.primary,
-                            ),
-                            tooltip: '听写拼写核对',
-                            visualDensity: VisualDensity.compact,
-                            constraints: const BoxConstraints.tightFor(
-                              width: 32,
-                              height: 32,
-                            ),
-                            padding: EdgeInsets.zero,
-                            onPressed: onOpenDictation,
-                          ),
-                        if (onCollectWord != null)
-                          IconButton(
-                            key: ValueKey('fav_word_${cue.idx}'),
-                            icon: Icon(
-                              Icons.bookmark_add_outlined,
-                              size: 19,
-                              color: colors.onSurfaceVariant,
-                            ),
-                            tooltip: '收藏生词',
-                            visualDensity: VisualDensity.compact,
-                            constraints: const BoxConstraints.tightFor(
-                              width: 32,
-                              height: 32,
-                            ),
-                            padding: EdgeInsets.zero,
-                            onPressed: onCollectWord,
-                          ),
-                        if (onToggleFavorite != null)
-                          IconButton(
-                            key: ValueKey('fav_star_${cue.idx}'),
-                            icon: Icon(
-                              isFavorited ? Icons.star : Icons.star_outline,
-                              size: 20,
-                              color: isFavorited
-                                  ? colors.primary
-                                  : colors.onSurfaceVariant,
-                            ),
-                            tooltip: isFavorited ? '取消收藏难句' : '收藏难句',
-                            visualDensity: VisualDensity.compact,
-                            constraints: const BoxConstraints.tightFor(
-                              width: 32,
-                              height: 32,
-                            ),
-                            padding: EdgeInsets.zero,
-                            onPressed: onToggleFavorite,
-                          ),
-                      ],
-                    ),
+                  ],
                 ],
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 当前激活句底部的轻量胶囊操作按钮，释放字幕右侧全部阅读宽度。
+class _CueActionPill extends StatelessWidget {
+  const _CueActionPill({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.tooltip,
+    required this.onTap,
+    this.highlighted = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final String tooltip;
+  final VoidCallback onTap;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final fg = highlighted ? colors.primary : colors.onPrimaryContainer;
+    final bg = highlighted
+        ? colors.surface.withValues(alpha: 0.85)
+        : colors.surface.withValues(alpha: 0.55);
+
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: bg,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 15, color: fg),
+                const SizedBox(width: 4),
+                Text(
+                  label,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: fg,
+                    fontWeight: highlighted ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
