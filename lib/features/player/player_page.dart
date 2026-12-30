@@ -117,8 +117,14 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         cue: cue,
         clipStart: Duration(milliseconds: startMs),
         clipEnd: Duration(milliseconds: endMs),
+        cues: allCues,
+        initialIndex: idx >= 0 ? idx : 0,
+        subtitleOffsetMs: state.subtitleOffsetMs,
+        trackDurationMs: state.duration.inMilliseconds,
         onSaveSentenceFavorite: () =>
             unawaited(_toggleSentenceFavorite(track, cue)),
+        onSaveCueFavorite: (activeCue) =>
+            unawaited(_toggleSentenceFavorite(track, activeCue)),
       ),
     );
   }
@@ -283,6 +289,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                         }
                         if (state.subtitleMode.isHidden) {
                           return _BlindListeningView(
+                            cues: loadedCues,
+                            subtitleOffsetMs: state.subtitleOffsetMs,
                             onShowSubtitles: () =>
                                 unawaited(ctl.toggleBlindListening()),
                           );
@@ -759,46 +767,178 @@ class _NoSubtitleView extends StatelessWidget {
   }
 }
 
-class _BlindListeningView extends StatelessWidget {
-  const _BlindListeningView({required this.onShowSubtitles});
+class _BlindListeningView extends ConsumerStatefulWidget {
+  const _BlindListeningView({
+    required this.cues,
+    required this.subtitleOffsetMs,
+    required this.onShowSubtitles,
+  });
 
+  final List<TimedSubtitle> cues;
+  final int subtitleOffsetMs;
   final VoidCallback onShowSubtitles;
+
+  @override
+  ConsumerState<_BlindListeningView> createState() =>
+      _BlindListeningViewState();
+}
+
+class _BlindListeningViewState extends ConsumerState<_BlindListeningView> {
+  bool _peeking = false;
+
+  void _setPeeking(bool value) {
+    if (_peeking == value) return;
+    setState(() => _peeking = value);
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final streamPos = ref.watch(playbackPositionStreamProvider).asData?.value;
+    final fallbackPos = ref.watch(
+      playerControllerProvider.select((s) => s.position),
+    );
+    final effectivePositionMs =
+        (streamPos ?? fallbackPos).inMilliseconds - widget.subtitleOffsetMs;
+    final activeIndex = findActiveCueIndex(widget.cues, effectivePositionMs);
+    final activeCue = activeIndex >= 0 ? widget.cues[activeIndex] : null;
+
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 96,
-              height: 96,
-              decoration: BoxDecoration(
-                color: colors.secondaryContainer,
-                borderRadius: BorderRadius.circular(24),
+            if (_peeking)
+              Container(
+                key: const ValueKey('blind_peek_card'),
+                width: double.infinity,
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer.withValues(alpha: 0.7),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: colors.primary.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (activeCue != null) ...[
+                      if (activeCue.en.trim().isNotEmpty)
+                        Text(
+                          activeCue.en.trim(),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: colors.onPrimaryContainer,
+                            fontWeight: FontWeight.w600,
+                            height: 1.45,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      if (activeCue.zh.trim().isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          activeCue.zh.trim(),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.onPrimaryContainer.withValues(
+                              alpha: 0.85,
+                            ),
+                            height: 1.4,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ] else
+                      Text(
+                        '当前时间点暂无字幕',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onPrimaryContainer,
+                        ),
+                      ),
+                    const SizedBox(height: 10),
+                    Text(
+                      '松手恢复盲听隐藏',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.onPrimaryContainer.withValues(alpha: 0.7),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else ...[
+              Container(
+                width: 96,
+                height: 96,
+                decoration: BoxDecoration(
+                  color: colors.secondaryContainer,
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Icon(
+                  Icons.hearing,
+                  size: 46,
+                  color: colors.onSecondaryContainer,
+                ),
               ),
-              child: Icon(
-                Icons.hearing,
-                size: 46,
-                color: colors.onSecondaryContainer,
+              const SizedBox(height: 18),
+              Text('盲听模式', style: theme.textTheme.titleLarge),
+              const SizedBox(height: 6),
+              Text(
+                activeIndex >= 0
+                    ? '字幕已隐藏 · 当前第 ${activeIndex + 1} / ${widget.cues.length} 句'
+                    : '字幕已隐藏，专注听力训练',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+            const SizedBox(height: 20),
+            GestureDetector(
+              key: const ValueKey('blind_peek_btn'),
+              onTapDown: (_) => _setPeeking(true),
+              onTapUp: (_) => _setPeeking(false),
+              onTapCancel: () => _setPeeking(false),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 140),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: _peeking
+                      ? colors.primary
+                      : colors.secondaryContainer,
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      _peeking
+                          ? Icons.visibility
+                          : Icons.visibility_outlined,
+                      size: 18,
+                      color: _peeking
+                          ? colors.onPrimary
+                          : colors.onSecondaryContainer,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      _peeking ? '松手恢复隐藏' : '按住偷看当前句',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: _peeking
+                            ? colors.onPrimary
+                            : colors.onSecondaryContainer,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 18),
-            Text('盲听模式', style: theme.textTheme.titleLarge),
-            const SizedBox(height: 6),
-            Text(
-              '字幕已隐藏，专注听力训练',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 16),
-            FilledButton.tonal(
-              onPressed: onShowSubtitles,
+            const SizedBox(height: 10),
+            TextButton(
+              onPressed: widget.onShowSubtitles,
               child: const Text('显示字幕'),
             ),
           ],
