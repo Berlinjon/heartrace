@@ -137,13 +137,11 @@ double? _readDouble(Map<String, dynamic> map, List<String> keys) {
 /// Azure Speech 短音频发音评估实现（BYOK，设备直连 Azure，不经过 HearTrace 服务器）。
 class AzureSpeechScorer implements PronunciationScorer {
   AzureSpeechScorer({
-    required PronunciationConfig config,
+    required this._config,
     HttpClient? httpClient,
-    Duration timeout = const Duration(seconds: 20),
-  }) : _config = config,
-       _httpClient = httpClient ?? HttpClient(),
-       _ownsClient = httpClient == null,
-       _timeout = timeout;
+    this._timeout = const Duration(seconds: 20),
+  }) : _httpClient = httpClient ?? HttpClient(),
+       _ownsClient = httpClient == null;
 
   final PronunciationConfig _config;
   final HttpClient _httpClient;
