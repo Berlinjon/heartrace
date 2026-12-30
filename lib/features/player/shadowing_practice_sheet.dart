@@ -62,7 +62,9 @@ class _ShadowingPracticeSheetState
     extends ConsumerState<ShadowingPracticeSheet> {
   late final VoiceRecorderService _recorder;
   late final bool _ownsRecorder;
-  final ja.AudioPlayer _previewPlayer = ja.AudioPlayer();
+  ja.AudioPlayer? _previewPlayer;
+
+  ja.AudioPlayer get _player => _previewPlayer ??= ja.AudioPlayer();
 
   late int _currentIndex;
   bool _recording = false;
@@ -157,12 +159,16 @@ class _ShadowingPracticeSheetState
     if (_ownsRecorder) {
       unawaited(_recorder.dispose());
     }
-    unawaited(_previewPlayer.dispose());
+    if (_previewPlayer != null) {
+      unawaited(_previewPlayer!.dispose());
+    }
     super.dispose();
   }
 
   Future<void> _stopPreview() async {
-    await _previewPlayer.stop();
+    if (_previewPlayer != null) {
+      await _previewPlayer!.stop();
+    }
     if (mounted && _replayMode != _ReplayMode.none) {
       setState(() => _replayMode = _ReplayMode.none);
     }
@@ -176,16 +182,17 @@ class _ShadowingPracticeSheetState
     });
     try {
       final range = _currentClipRange();
-      await _previewPlayer.stop();
-      await _previewPlayer.setAudioSource(
+      final player = _player;
+      await player.stop();
+      await player.setAudioSource(
         ja.ClippingAudioSource(
           child: ja.AudioSource.file(widget.track.filePath),
           start: range.start,
           end: range.end,
         ),
       );
-      await _previewPlayer.play();
-      await _previewPlayer.processingStateStream.firstWhere(
+      await player.play();
+      await player.processingStateStream.firstWhere(
         (s) => s == ja.ProcessingState.completed || s == ja.ProcessingState.idle,
       );
     } catch (_) {
@@ -207,10 +214,11 @@ class _ShadowingPracticeSheetState
       _errorMessage = null;
     });
     try {
-      await _previewPlayer.stop();
-      await _previewPlayer.setFilePath(clip.filePath);
-      await _previewPlayer.play();
-      await _previewPlayer.processingStateStream.firstWhere(
+      final player = _player;
+      await player.stop();
+      await player.setFilePath(clip.filePath);
+      await player.play();
+      await player.processingStateStream.firstWhere(
         (s) => s == ja.ProcessingState.completed || s == ja.ProcessingState.idle,
       );
     } catch (_) {
@@ -233,16 +241,17 @@ class _ShadowingPracticeSheetState
     });
     try {
       final range = _currentClipRange();
-      await _previewPlayer.stop();
-      await _previewPlayer.setAudioSource(
+      final player = _player;
+      await player.stop();
+      await player.setAudioSource(
         ja.ClippingAudioSource(
           child: ja.AudioSource.file(widget.track.filePath),
           start: range.start,
           end: range.end,
         ),
       );
-      await _previewPlayer.play();
-      await _previewPlayer.processingStateStream.firstWhere(
+      await player.play();
+      await player.processingStateStream.firstWhere(
         (s) => s == ja.ProcessingState.completed || s == ja.ProcessingState.idle,
       );
       if (!mounted || _replayMode != _ReplayMode.compare) return;
@@ -250,9 +259,9 @@ class _ShadowingPracticeSheetState
       await Future<void>.delayed(const Duration(milliseconds: 350));
       if (!mounted || _replayMode != _ReplayMode.compare) return;
 
-      await _previewPlayer.setFilePath(clip.filePath);
-      await _previewPlayer.play();
-      await _previewPlayer.processingStateStream.firstWhere(
+      await player.setFilePath(clip.filePath);
+      await player.play();
+      await player.processingStateStream.firstWhere(
         (s) => s == ja.ProcessingState.completed || s == ja.ProcessingState.idle,
       );
     } catch (_) {

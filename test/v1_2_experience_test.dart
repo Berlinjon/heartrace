@@ -262,6 +262,9 @@ void main() {
     expect(find.text('第 1 / 2 句'), findsOneWidget);
     expect(find.text('First sentence for shadowing.'), findsOneWidget);
     expect(changedTo?.idx, 0);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1));
   });
 
   testWidgets('收藏页支持原地播放与停止原声切片', (tester) async {
@@ -312,5 +315,8 @@ void main() {
 
     expect(fakeClipPlayer.stopCalls, 1);
     expect(find.byTooltip('原地试听原声'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1));
   });
 }
