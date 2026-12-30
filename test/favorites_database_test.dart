@@ -124,7 +124,7 @@ void main() {
     expect(favs.single.zh, '光阴似箭。');
   });
 
-  test('schemaVersion 从 1 升级到 2 时自动创建 favorites 表且保留原有数据', () async {
+  test('schemaVersion 从 1 升级到 3 时自动创建 favorites 与新表且保留原有数据', () async {
     await db.close();
     final tmp = await Directory.systemTemp.createTemp('heartrace_mig');
     addTearDown(() => tmp.delete(recursive: true));
@@ -163,11 +163,33 @@ void main() {
     await legacy.ensureOpen(_NoopUser());
     await legacy.close();
 
-    // 以新版本 AppDatabase（schemaVersion = 2）打开
+    // 以新版本 AppDatabase（schemaVersion = 3）打开
     final upgraded = AppDatabase(NativeDatabase(dbFile));
     addTearDown(upgraded.close);
 
-    expect(upgraded.schemaVersion, 2);
+    expect(upgraded.schemaVersion, 3);
+    final versionRow = await upgraded
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    expect(versionRow.data.values.single, 3);
+
+    final tableRows = await upgraded
+        .customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+        )
+        .get();
+    final tableNames = tableRows.map((row) => row.read<String>('name')).toSet();
+    expect(
+      tableNames,
+      containsAll([
+        'media_items',
+        'subtitle_lines',
+        'favorites',
+        'pronunciation_scores',
+        'review_schedules',
+      ]),
+    );
+
     final existing = await upgraded.findMedia(1);
     expect(existing?.title, 'V1 Track');
 
@@ -182,6 +204,29 @@ void main() {
     final favs = await upgraded.watchFavorites().first;
     expect(favs, hasLength(1));
     expect(favs.single.en, 'Migrated sentence.');
+
+    await upgraded.savePronunciationScore(
+      mediaId: 1,
+      startMs: 500,
+      overallScore: 86,
+      accuracyScore: 88,
+      fluencyScore: 84,
+      completenessScore: 90,
+    );
+    final scores = await upgraded.watchPronunciationScoresForMedia(1).first;
+    expect(scores, hasLength(1));
+    expect(scores.single.overallScore, 86);
+
+    await upgraded.upsertReviewSchedule(
+      mediaId: 1,
+      stage: 1,
+      nextReviewAt: DateTime.now().subtract(const Duration(minutes: 1)),
+      lastScore: 86,
+    );
+    final due = await upgraded.watchDueReviewSchedules(DateTime.now()).first;
+    expect(due, hasLength(1));
+    expect(due.single.mediaId, 1);
+    expect(due.single.stage, 1);
   });
 }
 
