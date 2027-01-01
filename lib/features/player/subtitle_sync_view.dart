@@ -479,7 +479,7 @@ class _SubtitleCueTile extends StatelessWidget {
       selected: isActive,
       button: true,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: HearTraceSpacing.xs),
+        padding: const EdgeInsets.symmetric(vertical: 2),
         child: Material(
           color: isActive ? htColors.activeCueSurface : Colors.transparent,
           shape: RoundedRectangleBorder(
@@ -495,9 +495,9 @@ class _SubtitleCueTile extends StatelessWidget {
             child: Padding(
               padding: EdgeInsets.fromLTRB(
                 HearTraceSpacing.md,
-                HearTraceSpacing.md,
+                HearTraceSpacing.sm,
                 isActive ? HearTraceSpacing.md : HearTraceSpacing.xs,
-                isActive ? HearTraceSpacing.xs : HearTraceSpacing.md,
+                isActive ? 0 : HearTraceSpacing.sm,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -617,7 +617,6 @@ class _SubtitleCueTile extends StatelessWidget {
                           onOpenDictation != null ||
                           onCollectWord != null ||
                           onToggleFavorite != null)) ...[
-                    const SizedBox(height: HearTraceSpacing.xs),
                     Padding(
                       padding: const EdgeInsets.only(left: 15),
                       child: Wrap(

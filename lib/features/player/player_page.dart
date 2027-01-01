@@ -321,11 +321,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                         return Column(
                           children: [
                             Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                HearTraceSpacing.lg,
-                                HearTraceSpacing.xs,
-                                HearTraceSpacing.lg,
-                                HearTraceSpacing.xs,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: HearTraceSpacing.lg,
                               ),
                               child: Wrap(
                                 alignment: WrapAlignment.center,
@@ -443,7 +440,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
               ),
             const Divider(height: 1),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+              padding: const EdgeInsets.fromLTRB(
+                HearTraceSpacing.lg,
+                0,
+                HearTraceSpacing.lg,
+                HearTraceSpacing.xs,
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -500,7 +502,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                         : () => unawaited(ctl.skipForward()),
                     onSpeedTap: () => _showSpeedSheet(context),
                   ),
-                  const SizedBox(height: 4),
                   _IntensiveControlBar(
                     state: state,
                     hasSubtitles: hasSubtitles,
@@ -755,12 +756,12 @@ class _IntensiveToggleButton extends StatelessWidget {
     final style = ButtonStyle(
       tapTargetSize: MaterialTapTargetSize.padded,
       minimumSize: const WidgetStatePropertyAll(
-        Size(kHearTraceMinTouchTarget, 40),
+        Size(kHearTraceMinTouchTarget, 36),
       ),
       padding: const WidgetStatePropertyAll(
         EdgeInsets.symmetric(
           horizontal: HearTraceSpacing.md,
-          vertical: HearTraceSpacing.sm,
+          vertical: HearTraceSpacing.xs,
         ),
       ),
       side: WidgetStateProperty.resolveWith((states) {

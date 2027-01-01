@@ -218,11 +218,19 @@ void main() {
         .toList();
     expect(richTexts, isNotEmpty);
 
-    final rootSpan = richTexts.first.text as TextSpan;
-    final wordSpans = (rootSpan.children ?? const <InlineSpan>[])
-        .whereType<TextSpan>()
-        .where((s) => (s.text ?? '').trim().isNotEmpty && s.style != null)
-        .toList();
+    final wordSpans = <TextSpan>[];
+    void collectLeafSpans(InlineSpan span) {
+      if (span is TextSpan) {
+        if ((span.text ?? '').trim().isNotEmpty && span.style != null) {
+          wordSpans.add(span);
+        }
+        for (final child in span.children ?? const <InlineSpan>[]) {
+          collectLeafSpans(child);
+        }
+      }
+    }
+
+    collectLeafSpans(richTexts.first.text);
     expect(wordSpans, isNotEmpty);
 
     for (final span in wordSpans) {
