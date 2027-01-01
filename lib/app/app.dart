@@ -7,8 +7,7 @@ import '../features/library/library_page.dart';
 import '../features/settings/settings_page.dart';
 import '../features/settings/settings_providers.dart';
 import 'app_shell.dart';
-
-const Color _kBrandSeedColor = Color(0xFF2E7D6B);
+import 'app_theme.dart';
 
 final GoRouter _router = GoRouter(
   initialLocation: '/library',
@@ -49,12 +48,8 @@ class HearTraceApp extends ConsumerWidget {
       title: '听迹',
       debugShowCheckedModeBanner: false,
       themeMode: themeMode,
-      theme: ThemeData(colorSchemeSeed: _kBrandSeedColor, useMaterial3: true),
-      darkTheme: ThemeData(
-        colorSchemeSeed: _kBrandSeedColor,
-        brightness: Brightness.dark,
-        useMaterial3: true,
-      ),
+      theme: HearTraceTheme.light(),
+      darkTheme: HearTraceTheme.dark(),
       routerConfig: _router,
     );
   }
