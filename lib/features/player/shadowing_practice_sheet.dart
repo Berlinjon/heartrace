@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart' as ja;
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/app_theme.dart';
 import '../../core/audio/audio_models.dart';
 import '../../core/pronunciation/pronunciation_models.dart';
 import '../../core/recording/voice_recorder_service.dart';
@@ -465,9 +466,6 @@ class _ShadowingPracticeSheetState
                         : null,
                     icon: const Icon(Icons.chevron_left, size: 18),
                     label: const Text('上一句'),
-                    style: const ButtonStyle(
-                      visualDensity: VisualDensity.compact,
-                    ),
                   ),
                   const Spacer(),
                   Text(
@@ -487,9 +485,6 @@ class _ShadowingPracticeSheetState
                     icon: const Icon(Icons.chevron_right, size: 18),
                     iconAlignment: IconAlignment.end,
                     label: const Text('下一句'),
-                    style: const ButtonStyle(
-                      visualDensity: VisualDensity.compact,
-                    ),
                   ),
                 ],
               ),
@@ -665,6 +660,7 @@ class _WordScoreHighlightText extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final htColors = HearTraceColors.of(context);
 
     return Wrap(
       spacing: 6,
@@ -684,24 +680,24 @@ class _WordScoreHighlightText extends StatelessWidget {
               final Color fg;
               final Color bg;
               if (isOmission || isBad) {
-                fg = colors.error;
-                bg = colors.errorContainer.withValues(alpha: 0.65);
+                fg = colors.onErrorContainer;
+                bg = colors.errorContainer;
               } else if (isInsertion) {
                 fg = colors.onSurfaceVariant;
                 bg = colors.surfaceContainerHighest;
               } else if (isMid) {
-                fg = Colors.orange.shade800;
-                bg = Colors.orange.withValues(alpha: 0.14);
+                fg = htColors.warningForeground;
+                bg = htColors.warningContainer;
               } else {
-                fg = Colors.green.shade800;
-                bg = Colors.green.withValues(alpha: 0.14);
+                fg = htColors.successForeground;
+                bg = htColors.successContainer;
               }
 
               return Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
                   color: bg,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(HearTraceRadii.sm),
                 ),
                 child: Text(
                   isInsertion ? '+${w.word}' : w.word,
@@ -742,8 +738,8 @@ class _PronunciationScoreCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.6)),
+        borderRadius: BorderRadius.circular(HearTraceRadii.md),
+        border: Border.all(color: colors.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

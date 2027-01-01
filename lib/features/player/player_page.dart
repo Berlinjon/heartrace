@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show KeyDownEvent, LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/app_theme.dart';
 import '../../core/audio/audio_models.dart';
 import '../../core/dictionary/word_dictionary_service.dart';
 import '../../core/subtitle/subtitle_sync.dart';
@@ -319,20 +321,25 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                         return Column(
                           children: [
                             Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
+                              padding: const EdgeInsets.fromLTRB(
+                                HearTraceSpacing.lg,
+                                HearTraceSpacing.xs,
+                                HearTraceSpacing.lg,
+                                HearTraceSpacing.xs,
+                              ),
+                              child: Wrap(
+                                alignment: WrapAlignment.center,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: HearTraceSpacing.sm,
+                                runSpacing: HearTraceSpacing.xs,
                                 children: [
-                                  Flexible(
-                                    child: _SubtitleModeBar(
-                                      mode: state.subtitleMode,
-                                      onChanged: (m) =>
-                                          unawaited(ctl.setSubtitleMode(m)),
-                                    ),
+                                  _SubtitleModeBar(
+                                    mode: state.subtitleMode,
+                                    onChanged: (m) =>
+                                        unawaited(ctl.setSubtitleMode(m)),
                                   ),
                                   if (state.subtitleMode ==
-                                      SubtitleDisplayMode.bilingual) ...[
-                                    const SizedBox(width: 8),
+                                      SubtitleDisplayMode.bilingual)
                                     IconButton.filledTonal(
                                       key: const ValueKey(
                                         'toggle_zh_spoiler_btn',
@@ -341,38 +348,41 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                                           ? '关闭中文防剧透（显示全部中文）'
                                           : '开启中文防剧透（默认隐藏中文，点按单句显示）',
                                       isSelected: state.hideChineseSpoiler,
-                                      visualDensity: VisualDensity.compact,
+                                      constraints: const BoxConstraints(
+                                        minWidth: kHearTraceMinTouchTarget,
+                                        minHeight: kHearTraceMinTouchTarget,
+                                      ),
                                       icon: const Icon(
                                         Icons.visibility_off_outlined,
-                                        size: 18,
+                                        size: 20,
                                       ),
                                       selectedIcon: const Icon(
                                         Icons.visibility_off,
-                                        size: 18,
+                                        size: 20,
                                       ),
                                       onPressed: ctl.toggleChineseSpoiler,
                                     ),
-                                  ],
-                                  if (state.subtitleMode.showsEnglish) ...[
-                                    const SizedBox(width: 6),
+                                  if (state.subtitleMode.showsEnglish)
                                     IconButton.filledTonal(
                                       key: const ValueKey('toggle_cloze_btn'),
                                       tooltip: state.clozeMode
                                           ? '关闭关键词挖空'
                                           : '开启关键词挖空 / 听写模式',
                                       isSelected: state.clozeMode,
-                                      visualDensity: VisualDensity.compact,
+                                      constraints: const BoxConstraints(
+                                        minWidth: kHearTraceMinTouchTarget,
+                                        minHeight: kHearTraceMinTouchTarget,
+                                      ),
                                       icon: const Icon(
                                         Icons.quiz_outlined,
-                                        size: 18,
+                                        size: 20,
                                       ),
                                       selectedIcon: const Icon(
                                         Icons.quiz,
-                                        size: 18,
+                                        size: 20,
                                       ),
                                       onPressed: ctl.toggleClozeMode,
                                     ),
-                                  ],
                                 ],
                               ),
                             ),
@@ -524,7 +534,9 @@ class _SubtitleModeBar extends StatelessWidget {
     final visibleMode = mode.isHidden ? SubtitleDisplayMode.bilingual : mode;
     return SegmentedButton<SubtitleDisplayMode>(
       showSelectedIcon: false,
-      style: const ButtonStyle(visualDensity: VisualDensity.compact),
+      style: const ButtonStyle(
+        tapTargetSize: MaterialTapTargetSize.padded,
+      ),
       segments: const [
         ButtonSegment(
           value: SubtitleDisplayMode.bilingual,
@@ -581,57 +593,63 @@ class _LoopStatusBanner extends StatelessWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.fromLTRB(
+        HearTraceSpacing.md,
+        HearTraceSpacing.xs,
+        HearTraceSpacing.xs,
+        HearTraceSpacing.xs,
+      ),
       decoration: BoxDecoration(
-        color: colors.secondaryContainer.withValues(alpha: 0.7),
-        borderRadius: BorderRadius.circular(10),
+        color: colors.secondaryContainer,
+        borderRadius: BorderRadius.circular(HearTraceRadii.md),
+        border: Border.all(color: colors.outlineVariant),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Icon(
             state.favoritesOnlyMode
                 ? Icons.star
                 : (state.isSingleCueLooping ? Icons.repeat_one : Icons.repeat),
-            size: 16,
+            size: 18,
             color: colors.onSecondaryContainer,
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: HearTraceSpacing.sm),
           Expanded(
-            child: Text(
-              label,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: colors.onSecondaryContainer,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          if (state.isSingleCueLooping)
-            Row(
-              mainAxisSize: MainAxisSize.min,
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: HearTraceSpacing.xs,
+              runSpacing: HearTraceSpacing.xs,
               children: [
-                for (final count in _repeatOptions)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4),
-                    child: ChoiceChip(
+                Text(
+                  label,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: colors.onSecondaryContainer,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                if (state.isSingleCueLooping)
+                  for (final count in _repeatOptions)
+                    ChoiceChip(
                       label: Text(count == null ? '无限' : '$count次'),
                       selected: state.singleCueMaxRepeats == count,
                       showCheckmark: false,
-                      visualDensity: VisualDensity.compact,
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      materialTapTargetSize: MaterialTapTargetSize.padded,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: HearTraceSpacing.xs,
+                      ),
                       onSelected: (_) => onSelectRepeats(count),
                     ),
-                  ),
               ],
             ),
+          ),
           IconButton(
             icon: const Icon(Icons.close, size: 18),
             tooltip: state.isSingleCueLooping ? '退出单句循环' : '取消 AB 复读',
-            visualDensity: VisualDensity.compact,
-            constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(
+              minWidth: kHearTraceMinTouchTarget,
+              minHeight: kHearTraceMinTouchTarget,
+            ),
             onPressed: onClear,
           ),
         ],
@@ -733,13 +751,24 @@ class _IntensiveToggleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const style = ButtonStyle(
-      visualDensity: VisualDensity.compact,
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      minimumSize: WidgetStatePropertyAll(Size(0, 34)),
-      padding: WidgetStatePropertyAll(
-        EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+    final colors = Theme.of(context).colorScheme;
+    final style = ButtonStyle(
+      tapTargetSize: MaterialTapTargetSize.padded,
+      minimumSize: const WidgetStatePropertyAll(
+        Size(kHearTraceMinTouchTarget, 40),
       ),
+      padding: const WidgetStatePropertyAll(
+        EdgeInsets.symmetric(
+          horizontal: HearTraceSpacing.md,
+          vertical: HearTraceSpacing.sm,
+        ),
+      ),
+      side: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.focused)) {
+          return BorderSide(color: colors.primary, width: 2);
+        }
+        return selected ? null : BorderSide(color: colors.outline);
+      }),
     );
     if (selected) {
       return FilledButton.tonalIcon(
@@ -845,6 +874,10 @@ class _BlindListeningViewState extends ConsumerState<_BlindListeningView> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final htColors = HearTraceColors.of(context);
+    final fontSize = ref.watch(
+      appSettingsProvider.select((s) => s.subtitleFontSize),
+    );
     final streamPos = ref.watch(playbackPositionStreamProvider).asData?.value;
     final fallbackPos = ref.watch(
       playerControllerProvider.select((s) => s.position),
@@ -853,145 +886,243 @@ class _BlindListeningViewState extends ConsumerState<_BlindListeningView> {
         (streamPos ?? fallbackPos).inMilliseconds - widget.subtitleOffsetMs;
     final activeIndex = findActiveCueIndex(widget.cues, effectivePositionMs);
     final activeCue = activeIndex >= 0 ? widget.cues[activeIndex] : null;
+    final baseEnSize = theme.textTheme.bodyLarge?.fontSize ?? 16.0;
+    final baseZhSize = theme.textTheme.bodyMedium?.fontSize ?? 14.0;
 
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (_peeking)
-              Container(
-                key: const ValueKey('blind_peek_card'),
-                width: double.infinity,
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: colors.primaryContainer.withValues(alpha: 0.7),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: colors.primary.withValues(alpha: 0.35),
-                  ),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (activeCue != null) ...[
-                      if (activeCue.en.trim().isNotEmpty)
-                        Text(
-                          activeCue.en.trim(),
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            color: colors.onPrimaryContainer,
-                            fontWeight: FontWeight.w600,
-                            height: 1.45,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      if (activeCue.zh.trim().isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          activeCue.zh.trim(),
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colors.onPrimaryContainer.withValues(
-                              alpha: 0.85,
+    return Column(
+      children: [
+        Expanded(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(
+                horizontal: HearTraceSpacing.lg,
+                vertical: HearTraceSpacing.md,
+              ),
+              child: _peeking
+                  ? Container(
+                      key: const ValueKey('blind_peek_card'),
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(HearTraceSpacing.lg),
+                      decoration: BoxDecoration(
+                        color: htColors.blindCardSurface,
+                        borderRadius: BorderRadius.circular(HearTraceRadii.lg),
+                        border: Border.all(color: htColors.blindCardBorder),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (activeCue != null) ...[
+                            if (activeCue.en.trim().isNotEmpty)
+                              Text(
+                                activeCue.en.trim(),
+                                style: theme.textTheme.bodyLarge?.copyWith(
+                                  fontSize: baseEnSize * fontSize.scaleFactor,
+                                  color: htColors.blindCardText,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.45,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            if (activeCue.zh.trim().isNotEmpty) ...[
+                              const SizedBox(height: HearTraceSpacing.sm),
+                              Text(
+                                activeCue.zh.trim(),
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontSize: baseZhSize * fontSize.scaleFactor,
+                                  color: htColors.blindCardSecondary,
+                                  height: 1.40,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ] else
+                            Text(
+                              '当前时间点暂无字幕',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: htColors.blindCardText,
+                              ),
                             ),
-                            height: 1.4,
+                          const SizedBox(height: HearTraceSpacing.md),
+                          Text(
+                            '松手恢复盲听隐藏',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: htColors.blindCardHint,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 88,
+                          height: 88,
+                          decoration: BoxDecoration(
+                            color: colors.secondaryContainer,
+                            borderRadius: BorderRadius.circular(
+                              HearTraceRadii.lg,
+                            ),
+                            border: Border.all(color: colors.outlineVariant),
+                          ),
+                          child: Icon(
+                            Icons.hearing,
+                            size: 42,
+                            color: colors.onSecondaryContainer,
+                          ),
+                        ),
+                        const SizedBox(height: HearTraceSpacing.lg),
+                        Text('盲听模式', style: theme.textTheme.titleLarge),
+                        const SizedBox(height: HearTraceSpacing.xs),
+                        Text(
+                          activeIndex >= 0
+                              ? '字幕已隐藏 · 当前第 ${activeIndex + 1} / ${widget.cues.length} 句'
+                              : '字幕已隐藏，专注听力训练',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                           textAlign: TextAlign.center,
                         ),
                       ],
-                    ] else
-                      Text(
-                        '当前时间点暂无字幕',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.onPrimaryContainer,
-                        ),
-                      ),
-                    const SizedBox(height: 10),
-                    Text(
-                      '松手恢复盲听隐藏',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: colors.onPrimaryContainer.withValues(alpha: 0.7),
-                      ),
                     ),
-                  ],
-                ),
-              )
-            else ...[
-              Container(
-                width: 96,
-                height: 96,
-                decoration: BoxDecoration(
-                  color: colors.secondaryContainer,
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                child: Icon(
-                  Icons.hearing,
-                  size: 46,
-                  color: colors.onSecondaryContainer,
-                ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            HearTraceSpacing.lg,
+            HearTraceSpacing.sm,
+            HearTraceSpacing.lg,
+            HearTraceSpacing.md,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _BlindPeekButton(
+                key: const ValueKey('blind_peek_btn'),
+                peeking: _peeking,
+                onPeekChanged: _setPeeking,
               ),
-              const SizedBox(height: 18),
-              Text('盲听模式', style: theme.textTheme.titleLarge),
-              const SizedBox(height: 6),
-              Text(
-                activeIndex >= 0
-                    ? '字幕已隐藏 · 当前第 ${activeIndex + 1} / ${widget.cues.length} 句'
-                    : '字幕已隐藏，专注听力训练',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
+              const SizedBox(height: HearTraceSpacing.xs),
+              TextButton(
+                style: const ButtonStyle(
+                  minimumSize: WidgetStatePropertyAll(
+                    Size(kHearTraceMinTouchTarget, kHearTraceMinTouchTarget),
+                  ),
                 ),
+                onPressed: widget.onShowSubtitles,
+                child: const Text('显示字幕'),
               ),
             ],
-            const SizedBox(height: 20),
-            GestureDetector(
-              key: const ValueKey('blind_peek_btn'),
-              onTapDown: (_) => _setPeeking(true),
-              onTapUp: (_) => _setPeeking(false),
-              onTapCancel: () => _setPeeking(false),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 140),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 12,
-                ),
-                decoration: BoxDecoration(
-                  color: _peeking
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 盲听页「按住偷看当前句」按钮：保留按住偷看/松手隐藏交互，同时支持键盘焦点与语义读屏，热区 ≥48dp。
+class _BlindPeekButton extends StatefulWidget {
+  const _BlindPeekButton({
+    super.key,
+    required this.peeking,
+    required this.onPeekChanged,
+  });
+
+  final bool peeking;
+  final ValueChanged<bool> onPeekChanged;
+
+  @override
+  State<_BlindPeekButton> createState() => _BlindPeekButtonState();
+}
+
+class _BlindPeekButtonState extends State<_BlindPeekButton> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final bg = widget.peeking ? colors.primary : colors.secondaryContainer;
+    final fg = widget.peeking ? colors.onPrimary : colors.onSecondaryContainer;
+
+    return Semantics(
+      button: true,
+      label: widget.peeking ? '松手恢复隐藏' : '按住偷看当前句',
+      child: Focus(
+        onFocusChange: (focused) {
+          if (_focused != focused) {
+            setState(() => _focused = focused);
+          }
+        },
+        onKeyEvent: (_, event) {
+          if (event is KeyDownEvent &&
+              (event.logicalKey == LogicalKeyboardKey.enter ||
+                  event.logicalKey == LogicalKeyboardKey.space)) {
+            widget.onPeekChanged(!widget.peeking);
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            canRequestFocus: false,
+            borderRadius: BorderRadius.circular(HearTraceRadii.pill),
+            onTapDown: (_) => widget.onPeekChanged(true),
+            onTapUp: (_) => widget.onPeekChanged(false),
+            onTapCancel: () => widget.onPeekChanged(false),
+            child: AnimatedContainer(
+              duration: HearTraceDurations.of(
+                context,
+                HearTraceDurations.fast,
+              ),
+              constraints: const BoxConstraints(
+                minWidth: kHearTraceMinTouchTarget,
+                minHeight: kHearTraceMinTouchTarget,
+              ),
+              padding: const EdgeInsets.symmetric(
+                horizontal: HearTraceSpacing.xl,
+                vertical: HearTraceSpacing.md,
+              ),
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(HearTraceRadii.pill),
+                border: Border.all(
+                  color: _focused
                       ? colors.primary
-                      : colors.secondaryContainer,
-                  borderRadius: BorderRadius.circular(24),
+                      : (widget.peeking
+                            ? colors.primary
+                            : colors.outlineVariant),
+                  width: _focused ? 2 : 1,
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      _peeking
-                          ? Icons.visibility
-                          : Icons.visibility_outlined,
-                      size: 18,
-                      color: _peeking
-                          ? colors.onPrimary
-                          : colors.onSecondaryContainer,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      _peeking ? '松手恢复隐藏' : '按住偷看当前句',
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    widget.peeking
+                        ? Icons.visibility
+                        : Icons.visibility_outlined,
+                    size: 18,
+                    color: fg,
+                  ),
+                  const SizedBox(width: HearTraceSpacing.sm),
+                  Flexible(
+                    child: Text(
+                      widget.peeking ? '松手恢复隐藏' : '按住偷看当前句',
                       style: theme.textTheme.labelLarge?.copyWith(
-                        color: _peeking
-                            ? colors.onPrimary
-                            : colors.onSecondaryContainer,
+                        color: fg,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 10),
-            TextButton(
-              onPressed: widget.onShowSubtitles,
-              child: const Text('显示字幕'),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -1006,28 +1137,34 @@ class _ErrorBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(
+        horizontal: HearTraceSpacing.md,
+        vertical: HearTraceSpacing.sm,
+      ),
       decoration: BoxDecoration(
         color: colors.errorContainer,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(HearTraceRadii.md),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(Icons.error_outline, color: colors.onErrorContainer, size: 20),
-          const SizedBox(width: 8),
+          const SizedBox(width: HearTraceSpacing.sm),
           Flexible(
             child: Text(
               message,
-              style: TextStyle(color: colors.onErrorContainer),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onErrorContainer,
+              ),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
           ),
           if (onRetry != null) ...[
-            const SizedBox(width: 8),
+            const SizedBox(width: HearTraceSpacing.sm),
             TextButton(onPressed: onRetry, child: const Text('重试')),
           ],
         ],
@@ -1218,23 +1355,34 @@ class _TransportControls extends StatelessWidget {
   Widget build(BuildContext context) {
     final enabled = state.hasTrack && !state.isLoading;
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        ActionChip(
-          label: Text(formatSpeed(state.speed)),
-          tooltip: '调节倍速',
-          onPressed: onSpeedTap,
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: ActionChip(
+                label: Text(formatSpeed(state.speed)),
+                tooltip: '调节倍速',
+                onPressed: onSpeedTap,
+              ),
+            ),
+          ),
         ),
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             IconButton(
               iconSize: 30,
+              constraints: const BoxConstraints(
+                minWidth: kHearTraceMinTouchTarget,
+                minHeight: kHearTraceMinTouchTarget,
+              ),
               tooltip: hasSubtitles ? '上一句' : '快退 ${kSeekStep.inSeconds} 秒',
               onPressed: enabled ? onPrevious : null,
               icon: Icon(hasSubtitles ? Icons.skip_previous : Icons.replay_5),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: HearTraceSpacing.sm),
             SizedBox(
               width: 52,
               height: 52,
@@ -1253,16 +1401,20 @@ class _TransportControls extends StatelessWidget {
                     : Icon(state.playing ? Icons.pause : Icons.play_arrow),
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: HearTraceSpacing.sm),
             IconButton(
               iconSize: 30,
+              constraints: const BoxConstraints(
+                minWidth: kHearTraceMinTouchTarget,
+                minHeight: kHearTraceMinTouchTarget,
+              ),
               tooltip: hasSubtitles ? '下一句' : '快进 ${kSeekStep.inSeconds} 秒',
               onPressed: enabled ? onNext : null,
               icon: Icon(hasSubtitles ? Icons.skip_next : Icons.forward_5),
             ),
           ],
         ),
-        const SizedBox(width: 64),
+        const Expanded(child: SizedBox.shrink()),
       ],
     );
   }
@@ -1279,7 +1431,12 @@ class _SpeedPickerSheet extends ConsumerWidget {
 
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        padding: const EdgeInsets.fromLTRB(
+          HearTraceSpacing.xl,
+          0,
+          HearTraceSpacing.xl,
+          HearTraceSpacing.xl,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1602,11 +1759,11 @@ class _WordLookupCard extends StatelessWidget {
 
     return Container(
       key: const ValueKey('word_lookup_card'),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(HearTraceSpacing.md),
       decoration: BoxDecoration(
-        color: colors.secondaryContainer.withValues(alpha: 0.4),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.5)),
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(HearTraceRadii.md),
+        border: Border.all(color: colors.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1637,8 +1794,8 @@ class _WordLookupCard extends StatelessWidget {
                     vertical: 2,
                   ),
                   decoration: BoxDecoration(
-                    color: colors.surface.withValues(alpha: 0.8),
-                    borderRadius: BorderRadius.circular(6),
+                    color: colors.surface,
+                    borderRadius: BorderRadius.circular(HearTraceRadii.sm),
                   ),
                   child: Text(
                     entry!.source.label,
@@ -1778,12 +1935,12 @@ class _ActiveToolsStatusStrip extends StatelessWidget {
               for (final tag in tags)
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
+                    horizontal: HearTraceSpacing.sm,
+                    vertical: HearTraceSpacing.xs,
                   ),
                   decoration: BoxDecoration(
-                    color: colors.primaryContainer.withValues(alpha: 0.7),
-                    borderRadius: BorderRadius.circular(8),
+                    color: colors.primaryContainer,
+                    borderRadius: BorderRadius.circular(HearTraceRadii.sm),
                   ),
                   child: Text(
                     tag,
@@ -2065,7 +2222,11 @@ class _DictationCheckSheetState extends State<_DictationCheckSheet> {
                         suffixIcon: _checked
                             ? Icon(
                                 isCorrect ? Icons.check_circle : Icons.cancel,
-                                color: isCorrect ? Colors.green : colors.error,
+                                color: isCorrect
+                                    ? HearTraceColors.of(
+                                        context,
+                                      ).successForeground
+                                    : colors.error,
                               )
                             : null,
                         helperText: (_checked && !isCorrect) || _revealedAll

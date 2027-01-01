@@ -178,17 +178,17 @@
 
 ## 7. 六模块不一致清单与统一排期
 
-### 7.1 第二步随播放器页优先消除（7 项）
+### 7.1 第二步随播放器页优先消除（7 项 — 已于 v0.2 / PR #2 消除）
 
-| # | 模块 / 文件 | 现状问题 | 统一建议 | 理由 |
+| # | 状态 | 模块 / 文件 | 现状问题 | 统一落地与理由 |
 |---|---|---|---|---|
-| **P1** | `player` (`subtitle_sync_view.dart:856-872`) | 逐词高亮在 `w700`（当前词）/ `w600`（已读）/ `w500`（未读）之间切换字重，且未读词使用 `onPrimaryContainer @ 0.58` | 激活句锁定统一字重，仅靠颜色 + `wordHighlightBg` 区分当前词；未读词改用实色高对比令牌 | 消除逐词移动时的字宽变化与折行抖动，同时修复未读词对比度 <4.5:1 问题 |
-| **P2** | `player` (`subtitle_sync_view.dart:495,521`、`player_page.dart:894,913`) | 非激活中文 `onSurfaceVariant @ 0.82`、盲听提示 `onPrimaryContainer @ 0.70` 叠半透明底色，浅/深色下对比度跌破 4.5:1 | 移除文本透明度衰减，改用经计算验证 ≥4.5:1 的实色主题令牌；非激活图标 ≥3:1 | 满足精听长时阅读舒适度与 WCAG AA / Hallmark Floor 对比度底线 |
-| **P3** | `player` (`subtitle_sync_view.dart:549,570,679`、`player_page.dart:633,738`) | `_CueActionPill` 高 ~26dp、非激活行按钮 `28×28dp`、精听按钮 `minHeight: 34`、循环横幅关闭键 `32×32dp` | 胶囊操作栏与精听控制区统一补足 ≥48dp 触控热区（保留视觉紧凑度），移除 `shrinkWrap` 与过小 `tightFor` | 精听单手高频操作防误触，满足 48dp 无障碍触控标准 |
-| **P4** | `player` (`player_page.dart:863-988`) | 盲听偷看卡为裸 `GestureDetector`（无焦点/无障碍语义），切换偷看时卡片高度突变把下方按钮顶飞，且忽略 `subtitleFontSize` | 分离内容视口与固定底部操作区；偷看按钮改用可聚焦语义按钮并支持焦点可见；卡片内文字跟随 `subtitleFontSize` | 保证 360dp + 1.3× 字体下按钮稳固可达、键盘/读屏可用、偷看态体验连贯 |
-| **P5** | `player` (`shadowing_practice_sheet.dart:693-697`、`player_page.dart:2068`) | 硬编码 `Colors.orange.shade800`、`Colors.green.shade800`、`Colors.green` | 迁移至 `ThemeExtension` 语义色（浅/深双套 `success / warning`） | 修复深色模式下深绿/深橙文字对比度严重不足的问题，消除播放器散落硬编码色 |
-| **P6** | `player` (`player_page.dart:323-377,1220-1267`) | `_TransportControls` 右侧固定 `SizedBox(width: 64)`，字幕模式条 + 两个图标按钮单行无弹性保护 | 改为弹性/自适应布局（小屏大字下不溢出、不截断） | 通过 360dp 宽 + 1.3× 系统字体放大布局压力测试 |
-| **P7** | `player` (`subtitle_sync_view.dart:126,470`、`player_page.dart:952`) | 所有动效未响应 `MediaQuery.disableAnimationsOf(context)` | 接入 `disableAnimationsOf`，开启减弱动效时时长降为 `Duration.zero` 并直接定位 | 满足 Hallmark Floor 无障碍动效降级要求 |
+| **P1** | 已消除 | `player` (`subtitle_sync_view.dart`) | 逐词高亮在 `w700`（当前词）/ `w600`（已读）/ `w500`（未读）之间切换字重，且未读词使用 `onPrimaryContainer @ 0.58` | 激活句全句锁定 `w600` 字重，仅通过 `HearTraceColors` 实色（`activeWordText / activeWordBackground`、`activeCueUpcomingText`）区分状态；消除字宽跳动，未读词对比度提升至 6.87:1（浅）/ 7.15:1（深） |
+| **P2** | 已消除 | `player` (`subtitle_sync_view.dart`、`player_page.dart`) | 非激活中文 `onSurfaceVariant @ 0.82`、盲听提示 `onPrimaryContainer @ 0.70` 叠半透明底色，对比度跌破 4.5:1 | 全面切换 `HearTraceColors` 实色角色（无透明度衰减）；非激活英文 ≥12.8:1、中文 7.70:1、图标 ≥6.14:1，盲听偷看卡全文字 ≥6.97:1 |
+| **P3** | 已消除 | `player` (`subtitle_sync_view.dart`、`player_page.dart`) | `_CueActionPill` 高 ~26dp、非激活行按钮 `28×28dp`、精听按钮 `minHeight: 34`、循环横幅关闭键 `32×32dp` | 胶囊视觉保持紧凑，外层触控热区全部补足 ≥48×48dp（`MaterialTapTargetSize.padded` / 48dp 最小约束），焦点态显示 `2dp` 边框 |
+| **P4** | 已消除 | `player` (`player_page.dart`) | 盲听偷看卡为裸 `GestureDetector`（无焦点/无障碍语义），切换偷看时高度突变把下方按钮顶飞，且忽略 `subtitleFontSize` | 拆分为「上方弹性可滚动视口 + 下方固定操作区」两段式层级，偷看按钮升级为可聚焦语义按钮并带可见焦点环，偷看文字跟随 `subtitleFontSize` |
+| **P5** | 已消除 | `player` (`shadowing_practice_sheet.dart`、`player_page.dart`) | 硬编码 `Colors.orange.shade800`、`Colors.green.shade800`、`Colors.green` | 迁移至 `HearTraceColors` 语义色（`successForeground/Container`、`warningForeground/Container`），浅/深模式对比度均 ≥5.23:1 |
+| **P6** | 已消除 | `player` (`player_page.dart`) | `_TransportControls` 右侧固定 `SizedBox(width: 64)`，字幕模式条 + 两个图标按钮单行无弹性保护 | 改为弹性/自适应布局，通过 360dp + 1.3× 字体放大无溢出测试 |
+| **P7** | 已消除 | `player` (`subtitle_sync_view.dart`、`player_page.dart`) | 动效未响应 `MediaQuery.disableAnimationsOf(context)` | 接入 `disableAnimationsOf`，减弱动效开启时动画时长降为 `Duration.zero` 并直接定位 |
 
 ### 7.2 后续排期跟进（7 项，本轮仅记录不改非播放器页）
 
@@ -233,4 +233,5 @@
 
 | 日期 | 版本 | 变更内容 | 关联 PR |
 |---|---|---|---|
-| 2026-12-31 | v0.1 | 初始化听迹 UI 设计系统规范：完成六模块与 `lib/core/` 全量盘点，确立色板/字阶/间距/圆角/组件规范、不一致清单与 Hallmark Floor 验收清单 | PR #1（待填） |
+| 2026-12-31 | v0.1 | 初始化听迹 UI 设计系统规范：完成六模块与 `lib/core/` 全量盘点，确立色板/字阶/间距/圆角/组件规范、不一致清单与 Hallmark Floor 验收清单 | PR #13 |
+| 2026-12-31 | v0.2 | 新增仓库根目录 `DESIGN.md`（选定 Linear 为主参考，不混搭、不借品牌识别）；收敛主题至唯一定义 `lib/app/app_theme.dart`（浅/深双套 `ColorScheme` + `HearTraceColors` 扩展色）；播放器页四处先行统一并消除 P1–P7 | PR #2（待填） |
