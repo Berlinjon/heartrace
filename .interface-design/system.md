@@ -234,4 +234,4 @@
 | 日期 | 版本 | 变更内容 | 关联 PR |
 |---|---|---|---|
 | 2026-12-31 | v0.1 | 初始化听迹 UI 设计系统规范：完成六模块与 `lib/core/` 全量盘点，确立色板/字阶/间距/圆角/组件规范、不一致清单与 Hallmark Floor 验收清单 | PR #13 |
-| 2026-12-31 | v0.2 | 新增仓库根目录 `DESIGN.md`（选定 Linear 为主参考，不混搭、不借品牌识别）；收敛主题至唯一定义 `lib/app/app_theme.dart`（浅/深双套 `ColorScheme` + `HearTraceColors` 扩展色）；播放器页四处先行统一并消除 P1–P7 | PR #2（待填） |
+| 2026-12-31 | v0.2 | 新增仓库根目录 `DESIGN.md`（选定 Linear 为主参考，不混搭、不借品牌识别）；收敛主题至唯一定义 `lib/app/app_theme.dart`（浅/深双套 `ColorScheme` + `HearTraceColors` 扩展色）；播放器页四处先行统一并消除 P1–P7 | PR #14 |
